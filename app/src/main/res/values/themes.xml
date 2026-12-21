@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.Drifters" parent="Theme.AppCompat.NoActionBar">
+        <item name="android:statusBarColor">@color/amoled_black</item>
+        <item name="android:navigationBarColor">@color/amoled_black</item>
+        <item name="android:windowBackground">@color/amoled_black</item>
+        <item name="colorPrimary">@color/volt_amber</item>
+        <item name="colorAccent">@color/volt_amber</item>
+    </style>
+</resources>

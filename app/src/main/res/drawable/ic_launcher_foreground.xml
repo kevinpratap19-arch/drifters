@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Winding highway path + speed needle -->
+    <path
+        android:strokeColor="#FF9F1C"
+        android:strokeWidth="6"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M32,76 C36,56 72,56 52,38 C46,32 56,26 70,30" />
+    <path
+        android:fillColor="#00E676"
+        android:pathData="M70,24 A6,6 0 1,0 70,36 A6,6 0 1,0 70,24 Z" />
+    <path
+        android:fillColor="#F5F7FA"
+        android:pathData="M32,70 A6,6 0 1,0 32,82 A6,6 0 1,0 32,70 Z" />
+</vector>

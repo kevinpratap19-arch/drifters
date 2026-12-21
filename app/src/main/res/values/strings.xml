@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Drifters</string>
+    <string name="widget_description">Drifters quick stats, fuel range &amp; 1-tap ride start</string>
+</resources>
