@@ -1,6 +1,8 @@
 <!DOCTYPE html>
 <html lang="en" data-theme="dark">
 <head>
+<!-- Lowest Android app (versionCode) this page works with. The publisher copies it into update.json. -->
+<meta name="drifters-min-native" content="4">
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
 <meta name="theme-color" content="#000000" />
@@ -1224,6 +1226,115 @@
   }
   .mount-telemetry-strip.show { display: grid; }
 
+
+  /* ================= V2.2: STATS DASHBOARD, RAIN RADAR, DEM & ROAD BREAKDOWN ================= */
+  .radar-btn {
+    position: absolute;
+    left: 12px;
+    bottom: 36px;
+    z-index: 15;
+    padding: 9px 13px;
+    border-radius: 20px;
+    border: 1px solid var(--card-border);
+    background: color-mix(in srgb, var(--sheet) 92%, transparent);
+    color: var(--text);
+    font-size: 12.5px;
+    font-weight: 800;
+    cursor: pointer;
+    box-shadow: var(--shadow);
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+  }
+  .radar-btn.on {
+    border-color: var(--break);
+    background: color-mix(in srgb, var(--break) 24%, var(--sheet));
+    color: var(--break);
+  }
+  .radar-credit { display: none; position: absolute; left: 12px; bottom: 8px; z-index: 15; font-size: 10.5px; font-weight: 700; color: var(--text); background: color-mix(in srgb, var(--sheet) 85%, transparent); padding: 3px 8px; border-radius: 8px; text-decoration: none; }
+  .kpi-delta {
+    display: inline-block;
+    margin-left: 6px;
+    padding: 2px 6px;
+    border-radius: 7px;
+    font-size: 10px;
+    font-weight: 900;
+    vertical-align: middle;
+  }
+  .kpi-delta.up { background: color-mix(in srgb, var(--riding) 18%, transparent); color: var(--riding); }
+  .kpi-delta.down { background: color-mix(in srgb, var(--danger) 18%, transparent); color: var(--danger); }
+  .kpi-delta.flat { background: var(--card-border); color: var(--muted); }
+
+  .dash-svg { width: 100%; height: 155px; display: block; overflow: visible; }
+  .dash-tip {
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--accent);
+    min-height: 18px;
+  }
+  .stacked-bar {
+    display: flex;
+    width: 100%;
+    height: 12px;
+    border-radius: 6px;
+    overflow: hidden;
+    background: var(--card-border);
+    gap: 2px;
+  }
+  .stacked-seg { height: 100%; transition: width 360ms ease; }
+  .legend-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    font-size: 11.5px;
+    color: var(--muted);
+    font-weight: 700;
+  }
+  .legend-dot {
+    display: inline-block;
+    width: 9px;
+    height: 9px;
+    border-radius: 3px;
+    margin-right: 4px;
+    vertical-align: middle;
+  }
+  .cal-grid {
+    display: grid;
+    grid-template-columns: 24px repeat(16, 1fr);
+    grid-template-rows: repeat(7, auto);
+    grid-auto-flow: column;
+    gap: 3px;
+  }
+  .cal-cell {
+    aspect-ratio: 1;
+    border-radius: 3px;
+    background: var(--card-border);
+  }
+  .cal-cell.future { background: transparent; box-shadow: inset 0 0 0 1px var(--card-border); }
+  .cal-day { font-size: 9.5px; font-weight: 700; color: var(--muted); display: flex; align-items: center; }
+  .cal-cell.lvl1 { background: color-mix(in srgb, var(--accent) 32%, var(--card)); }
+  .cal-cell.lvl2 { background: color-mix(in srgb, var(--accent) 58%, var(--card)); }
+  .cal-cell.lvl3 { background: color-mix(in srgb, var(--accent) 82%, var(--card)); }
+  .cal-cell.lvl4 { background: var(--accent); }
+  .rhythm-bar-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 11.5px;
+  }
+  .rhythm-track {
+    flex: 1;
+    height: 8px;
+    border-radius: 4px;
+    background: var(--card-border);
+    overflow: hidden;
+  }
+  .rhythm-fill {
+    height: 100%;
+    border-radius: 4px;
+    background: var(--accent);
+  }
+
 </style>
 </head>
 <body>
@@ -1261,7 +1372,7 @@
   </div>
   <div>
     <div id="sos-timer-num" class="sos-countdown">15</div>
-    <div style="font-size:13px; color:#CBD5E1; margin-top:8px;">Seconds before opening SOS message</div>
+    <div style="font-size:13px; color:#CBD5E1; margin-top:8px;">Seconds before the SOS is sent</div>
   </div>
   <div class="stack" style="width:100%; align-items:center; gap:12px;">
     <button id="btn-sos-cancel" class="sos-cancel-btn">✓ I'M OK — CANCEL SOS</button>
@@ -1430,6 +1541,8 @@
             <span id="map-pill-dist">0.00 km</span>
             <span id="map-pill-mov" style="color:var(--riding);">00:00</span>
           </div>
+          <a id="live-map-radar-credit" class="radar-credit" href="https://www.rainviewer.com/" target="_blank" rel="noopener">Weather data by RainViewer</a>
+          <button id="btn-live-radar" class="radar-btn" aria-label="Toggle live rain radar">🌧️ Radar</button>
           <button id="btn-live-recenter" class="map-recenter-btn">⌖ Recenter</button>
         </div>
       </div>
@@ -1524,6 +1637,8 @@
       <div class="map-box">
         <div id="detail-map" style="width:100%; height:100%;"></div>
         <canvas id="detail-map-fallback" class="map-fallback-canvas" style="display:none;"></canvas>
+        <a id="detail-map-radar-credit" class="radar-credit" href="https://www.rainviewer.com/" target="_blank" rel="noopener">Weather data by RainViewer</a>
+        <button id="btn-detail-radar" class="radar-btn" style="top:12px; left:12px; bottom:auto;" aria-label="Toggle live rain radar">🌧️ Radar</button>
         <button id="btn-detail-fit" class="map-recenter-btn" style="bottom:32px;" aria-label="Fit full route">⛶ Fit Route</button>
       </div>
 
@@ -1612,6 +1727,31 @@
           </button>
         </div>
       </div>
+    </div>
+  </section>
+
+  <!-- ===================== 4B. OVERALL STATS & ANALYTICS DASHBOARD ===================== -->
+  <section id="screen-stats" class="screen">
+    <div class="stack">
+      <div class="row-between">
+        <div>
+          <div class="brand-tag">ANALYTICS</div>
+          <h1>Ride Dashboard</h1>
+        </div>
+        <span id="stats-scope-badge" class="status-tag ok">Real Rides</span>
+      </div>
+
+      <div id="stats-period-chips" class="row" style="gap:6px; flex-wrap:wrap;"></div>
+
+      <div class="row-between" style="gap:10px;">
+        <select id="stats-veh-select" class="field" style="margin-top:0; flex:1;"></select>
+        <label class="row" style="font-size:12px; color:var(--muted); gap:6px; cursor:pointer; flex-shrink:0;">
+          <input id="stats-samples-chk" type="checkbox" style="accent-color:var(--accent); width:20px; height:20px;" />
+          Samples
+        </label>
+      </div>
+
+      <div id="stats-dashboard-root" class="stack"></div>
     </div>
   </section>
 
@@ -1728,6 +1868,13 @@
             </div>
             <div style="font-size:11px; color:var(--muted);">"+ Here" hides a 300 m circle around where you are now.</div>
           </div>
+          <div class="row-between" style="gap:12px;">
+            <div>
+              <div style="font-size:13.5px; font-weight:700;">Online Extras</div>
+              <div style="font-size:11px; color:var(--muted);">Weather, elevation, road type &amp; place names. Your start, end and named zones are never sent. Data: Open-Meteo, Copernicus, OpenStreetMap.</div>
+            </div>
+            <select id="set-online-select" class="field" style="width:auto; margin-top:0; flex-shrink:0;"><option value="auto">After each ride</option><option value="tap">Only when I tap</option><option value="off">Off</option></select>
+          </div>
           <label class="row-between" style="cursor:pointer; padding-top:4px;">
             <div>
               <div style="font-size:13.5px; font-weight:700;">Auto Day / Night Theme (Sunrise &amp; Sunset)</div>
@@ -1778,13 +1925,26 @@
               <input id="set-sos-phone" class="field" type="tel" placeholder="+919876543210" />
             </div>
           </div>
+          <div class="grid-2">
+            <input id="set-sos-name-2" class="field" placeholder="2nd contact (optional)" maxlength="40" style="margin-top:0;" />
+            <input id="set-sos-phone-2" class="field" type="tel" placeholder="Phone" maxlength="20" style="margin-top:0;" />
+            <input id="set-sos-name-3" class="field" placeholder="3rd contact (optional)" maxlength="40" style="margin-top:0;" />
+            <input id="set-sos-phone-3" class="field" type="tel" placeholder="Phone" maxlength="20" style="margin-top:0;" />
+          </div>
           <label class="row-between" style="cursor:pointer;">
             <div>
-              <div style="font-size:13.5px; font-weight:700;">Crash Detection (15s SOS Countdown)</div>
-              <div style="font-size:11.5px; color:var(--muted);">Detects high-G impact spikes during active rides</div>
+              <div style="font-size:13.5px; font-weight:700;">Crash Detection (30 s countdown)</div>
+              <div style="font-size:11.5px; color:var(--muted);">Needs a hard impact while riding, a sudden stop, then no movement</div>
             </div>
             <input id="set-crash-toggle" type="checkbox" style="accent-color:var(--accent); width:22px; height:22px;" />
           </label>
+          <div id="sos-ready-box" class="stack" style="display:none; gap:8px; background:var(--canvas); border:1px solid var(--card-border); border-radius:14px; padding:10px 12px;">
+            <div id="sos-ready-text" style="font-size:12px; color:var(--muted); line-height:1.5;"></div>
+            <div class="row" style="gap:8px; flex-wrap:wrap;">
+              <button class="chip active" id="btn-test-crash" style="min-height:44px;">🔔 Test Crash Alarm</button>
+              <button class="chip" id="btn-sos-fsi" style="min-height:44px; display:none;">Allow Full-Screen Alert</button>
+            </div>
+          </div>
           <label class="row-between" style="cursor:pointer;">
             <div>
               <div style="font-size:13.5px; font-weight:700;">Voice / TTS Announcements</div>
@@ -1843,6 +2003,16 @@
             <button class="chip" id="btn-native-clear-map" style="justify-content:center; min-height:44px;">🗺️ Clear Map Cache</button>
           </div>
           <div id="native-cache-meta" style="font-size:11.5px; color:var(--muted);">Offline map cache: --</div>
+          <div style="border-top:1px solid var(--card-border); padding-top:10px;" class="stack">
+            <div class="row-between">
+              <div>
+                <div style="font-size:13.5px; font-weight:700;">App Version</div>
+                <div id="page-version-meta" style="font-size:11.5px; color:var(--muted);">--</div>
+              </div>
+              <button class="chip active" id="btn-check-page-update" style="min-height:44px; white-space:nowrap;">⟳ Check for Update</button>
+            </div>
+            <div id="page-update-result" style="font-size:11.5px; color:var(--muted);"></div>
+          </div>
         </div>
 
         <button id="btn-open-oem-guide" class="mag-btn secondary" style="padding:12px;">
@@ -2177,11 +2347,11 @@
   }
 
   async function reverseGeocodePlace(lat, lon) {
-    if (!navigator.onLine || !Number.isFinite(lat) || !Number.isFinite(lon)) return '';
+    if (!onlineAllowed(false) || !Number.isFinite(lat) || !Number.isFinite(lon)) return '';
     const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
     const t = setTimeout(() => { if (ctrl) ctrl.abort(); }, 3500);
     try {
-      const url = `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${encodeURIComponent(lat.toFixed(5))}&lon=${encodeURIComponent(lon.toFixed(5))}&zoom=14&addressdetails=1`;
+      const url = `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${encodeURIComponent(lat.toFixed(3))}&lon=${encodeURIComponent(lon.toFixed(3))}&zoom=14&addressdetails=1`;
       const res = await fetch(url, { signal: ctrl ? ctrl.signal : undefined, headers: { 'Accept': 'application/json' } });
       clearTimeout(t);
       if (!res.ok) return '';
@@ -2208,11 +2378,14 @@
     if (!rawFixes || rawFixes.length < 2) return false;
     const first = rawFixes[0], last = rawFixes[rawFixes.length - 1];
     // One request at a time, >1 s apart (OpenStreetMap Nominatim usage policy)
-    const startPlace = await reverseGeocodePlace(first.lat, first.lon);
+    // and only for points outside your hidden start / end areas
+    const mask = onlineSafeMask(rawFixes), safe = rawFixes.filter((_, i) => mask[i]);
+    const askA = safe[0], askB = safe[safe.length - 1];
+    const startPlace = askA ? await reverseGeocodePlace(askA.lat, askA.lon) : '';
     let endPlace = '';
-    if (GeoMath.haversineMeters(first.lat, first.lon, last.lat, last.lon) >= 400) {
+    if (askB && GeoMath.haversineMeters(first.lat, first.lon, last.lat, last.lon) >= 400) {
       await new Promise(r => setTimeout(r, 1100));
-      endPlace = await reverseGeocodePlace(last.lat, last.lon);
+      endPlace = await reverseGeocodePlace(askB.lat, askB.lon);
     }
     // Offline fallback: nearest town from the built-in place list (works with no signal)
     const offStart = Places.nearest(first.lat, first.lon), offEnd = Places.nearest(last.lat, last.lon);
@@ -2221,8 +2394,8 @@
     if (!sName && !eName) return false;
     const isLoop = GeoMath.haversineMeters(first.lat, first.lon, last.lat, last.lon) < 400;
     const newTitle = formatRouteTitle(sName, eName || sName, trip.vehicleType, trip.startMs, isLoop);
+    if (!await patchTrip(trip.id, { title: newTitle })) return false; // deleted meanwhile
     trip.title = newTitle;
-    await DB.putTripSummary(trip);
     if (activeScreen === 'detail' && openedTripId === trip.id) {
       document.getElementById('detail-title').textContent = newTitle;
       renderShareCarousel();
@@ -2233,12 +2406,13 @@
   // Non-blocking async MapLibre loader so startup is instant even on offline ghat roads
   let mapLibreState = 'idle'; // idle | loading | ready | failed
   const mapLibreWaiters = [];
+  let mapLibreFailedMs = 0;
   function loadMapLibreAsync() {
     if (typeof window.maplibregl !== 'undefined') {
       mapLibreState = 'ready';
       return Promise.resolve(true);
     }
-    if (mapLibreState === 'failed') return Promise.resolve(false);
+    if (mapLibreState === 'failed' && Date.now() - mapLibreFailedMs < 15000) return Promise.resolve(false); // then try again
     if (mapLibreState === 'loading') {
       return new Promise(res => mapLibreWaiters.push(res));
     }
@@ -2246,17 +2420,21 @@
     return new Promise(resolve => {
       const done = (ok) => {
         mapLibreState = ok ? 'ready' : 'failed';
+        if (!ok) mapLibreFailedMs = Date.now();
         resolve(ok);
         while (mapLibreWaiters.length) mapLibreWaiters.shift()(ok);
       };
       const timer = setTimeout(() => { if (mapLibreState === 'loading') done(false); }, 6500);
 
+      document.querySelectorAll('[data-maplib]').forEach(n => n.remove()); // leftovers of a failed try
       const css = document.createElement('link');
+      css.dataset.maplib = '1';
       css.rel = 'stylesheet';
       css.href = 'https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css';
       document.head.appendChild(css);
 
       const sc = document.createElement('script');
+      sc.dataset.maplib = '1';
       sc.src = 'https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js';
       sc.async = true;
       sc.onload = () => { clearTimeout(timer); done(typeof window.maplibregl !== 'undefined'); };
@@ -2574,6 +2752,124 @@
         }
       }
       return { hairpins, maxClimbMPerMin: maxClimb, avgClimbMPerMin: climbSumMin > 0 ? climbSumM / climbSumMin : 0 };
+    },
+
+
+    /**
+     * Computes True DEM Elevation gain/loss and Road Gradient % from interpolated DEM altitudes.
+     * Uses smoothed >= 100 m horizontal windows and rejects > 30% GPS horizontal jitter spikes.
+     */
+    // Road profile sampled by DISTANCE (not time): skips jitter while stopped, averages altitude over
+    // +/- smoothM of road so GPS height error doesn't turn into fake hills.
+    roadProfile(points, alts, stepM, smoothM) {
+      const raw = []; let d = 0, kept = null;
+      for (let i = 0; i < (points || []).length; i++) {
+        const p = points[i];
+        const s = kept ? this.haversineMeters(kept.lat, kept.lon, p.lat, p.lon) : 0;
+        if (kept && s < stepM && i < points.length - 1) continue;
+        d += s; kept = p;
+        const a = alts[i];
+        raw.push({ d, a: a != null && Number.isFinite(a) ? a : null, p, i });
+      }
+      const withAlt = raw.filter(r => r.a != null);
+      let lo = 0, hi = 0, sum = 0;
+      for (const r of withAlt) {
+        while (hi < withAlt.length && withAlt[hi].d <= r.d + smoothM) sum += withAlt[hi++].a;
+        while (withAlt[lo].d < r.d - smoothM) sum -= withAlt[lo++].a;
+        r.sa = sum / (hi - lo);
+      }
+      return { raw, withAlt, totalM: d };
+    },
+
+    /**
+     * Climb, descent and steepest grade. Grade is measured over a 250 m stretch of road (400 m when the
+     * altitude comes from GPS only), because shorter stretches mostly measure noise.
+     */
+    computeDemAndGrade(points, demAlts, noisy = false) {
+      const pts = [], alts = [];
+      for (let i = 0; i < (points || []).length; i++) if (!points[i].isSignalGap) { pts.push(points[i]); alts.push(demAlts ? demAlts[i] : null); }
+      const { withAlt: w } = this.roadProfile(pts, alts, 12, noisy ? 150 : 45);
+      if (w.length < 2) {
+        const s = w.length ? w[0].a : null;
+        return { gainM: 0, lossM: 0, maxAltM: s, minAltM: s, maxGradePct: 0, avgClimbGradePct: 0 };
+      }
+      const dead = noisy ? 8 : 4;
+      let gain = 0, loss = 0, anchor = w[0].sa, minA = w[0].sa, maxA = w[0].sa;
+      for (const r of w) {
+        const a = r.sa;
+        if (a < minA) minA = a;
+        if (a > maxA) maxA = a;
+        const diff = a - anchor;
+        if (diff >= dead) { gain += diff; anchor = a; } else if (diff <= -dead) { loss -= diff; anchor = a; }
+      }
+      const span = Math.min(noisy ? 400 : 250, Math.max(95, (w[w.length - 1].d - w[0].d) * 0.7));
+      const minRise = noisy ? 14 : 4;
+      let maxGrade = 0, wSum = 0, dSum = 0, s = 0;
+      for (let e = 1; e < w.length; e++) {
+        while (s < e - 1 && w[e].d - w[s + 1].d >= span) s++;
+        const dx = w[e].d - w[s].d;
+        if (dx < span || dx > span * 2) continue; // dx much longer = a hidden or missing stretch
+        const dy = w[e].sa - w[s].sa, pct = (dy / dx) * 100;
+        if (dy < minRise || pct > 30) continue;
+        if (pct > maxGrade) maxGrade = pct;
+        if (pct >= 2) { wSum += pct * dx; dSum += dx; }
+      }
+      return { gainM: gain, lossM: loss, maxAltM: maxA, minAltM: minA, maxGradePct: maxGrade, avgClimbGradePct: dSum > 0 ? wSum / dSum : 0 };
+    },
+
+    /**
+     * Pure telemetry Highway vs. Ghat vs. City Road Breakdown (works 100% offline, enrichable with OSM).
+     * Evaluates ~200m rolling road windows on moving segments.
+     */
+    /**
+     * Highway / ghat / city split from the ride itself (works offline).
+     * Each ~500 m of road is judged together with the road around it:
+     *  - ghat: a sustained climb or descent over ~800 m, or tight bends with real height change
+     *  - highway: keeps moving at 42 km/h or more over ~1 km (stops included) on a fairly straight road
+     *  - city: everything else
+     */
+    computeRoadBreakdown(points, geoidOffsetM = 0) {
+      const mv = (points || []).filter(p => !p.isSignalGap && p.state !== 'ON_BREAK');
+      const none = { highwayM: 0, ghatM: 0, cityM: 0, highwayPct: 0, ghatPct: 0, cityPct: 100, source: 'telemetry', refs: [] };
+      if (mv.length < 3) return none;
+      const isDem = mv.some(p => p.demAlt != null);
+      const alts = mv.map(p => p.demAlt != null ? p.demAlt : (!isDem && p.alt != null ? p.alt + geoidOffsetM : null));
+      const { raw: t, totalM } = this.roadProfile(mv, alts, 25, isDem ? 60 : 150);
+      if (t.length < 3 || totalM < 60) return none;
+      let lastA = null; // carry altitude over points without one
+      const n = t.length, turn = [0], time = [0], alt = [];
+      for (let i = 0; i < n; i++) { if (t[i].sa != null) lastA = t[i].sa; alt.push(lastA); }
+      let prevB = null;
+      for (let i = 1; i < n; i++) {
+        const a = t[i - 1].p, b = t[i].p, br = this.bearingDeg(a.lat, a.lon, b.lat, b.lon);
+        let df = prevB == null ? 0 : Math.abs(br - prevB); if (df > 180) df = 360 - df;
+        prevB = br;
+        turn.push(turn[i - 1] + (df > 6 ? df : 0));
+        time.push(time[i - 1] + Math.min(60, Math.max(0, (b.ts - a.ts) / 1000)));
+      }
+      const idx = d => { let lo = 0, hi = n - 1; while (lo < hi) { const m = (lo + hi) >> 1; if (t[m].d < d) lo = m + 1; else hi = m; } return lo; };
+      const sum = { highway: 0, ghat: 0, city: 0 };
+      const nWin = Math.max(1, Math.round(totalM / 500)), win = totalM / nWin;
+      for (let k = 0; k < nWin; k++) {
+        const mid = (k + 0.5) * win;
+        const at = (half) => [idx(Math.max(0, Math.min(mid - half, totalM - 2 * half))), idx(Math.min(totalM, Math.max(mid + half, 2 * half)))];
+        const [g0, g1] = at(400), [s0, s1] = at(500);
+        const gd = Math.max(1, t[g1].d - t[g0].d);
+        const dAlt = alt[g0] != null && alt[g1] != null ? Math.abs(alt[g1] - alt[g0]) : 0;
+        const turnPerKm = (turn[g1] - turn[g0]) / (gd / 1000);
+        const sd = Math.max(1, t[s1].d - t[s0].d);
+        const kmh = (sd / Math.max(1, time[s1] - time[s0])) * 3.6;
+        const straight = Math.max(1, this.haversineMeters(t[s0].p.lat, t[s0].p.lon, t[s1].p.lat, t[s1].p.lon));
+        const kind = (dAlt >= 18 && dAlt / gd >= 0.035) || (turnPerKm >= 320 && dAlt >= 12) ? 'ghat'
+          : (kmh >= 42 && sd / straight < 1.25 ? 'highway' : 'city');
+        sum[kind] += win;
+      }
+      const tot = Math.max(1, sum.highway + sum.ghat + sum.city);
+      return {
+        highwayM: sum.highway, ghatM: sum.ghat, cityM: sum.city,
+        highwayPct: sum.highway / tot * 100, ghatPct: sum.ghat / tot * 100, cityPct: sum.city / tot * 100,
+        source: 'telemetry', refs: []
+      };
     },
 
     computeElevation(points, geoidOffsetM = 0) {
@@ -3118,6 +3414,14 @@
     deleteTripSummary(id) { return this.tx('trips', 'readwrite', s => s.delete(id)); },
     getTripPoints(tripId) { return this.tx('tripPoints', 'readonly', s => s.get(tripId)); },
     putTripPoints(tripId, rawFixes, manualEvents, journal = null) { return this.tx('tripPoints', 'readwrite', s => s.put({ tripId, rawFixes, manualEvents, journal: journal || { note: '', photos: [] } })); },
+    // Read-modify-write in ONE transaction: a slow background job can't overwrite notes, photos or
+    // break edits made meanwhile, and can't bring a deleted ride back. fn(record) returns the new record.
+    patchTripPoints(tripId, fn) {
+      return this.tx('tripPoints', 'readwrite', s => {
+        const rq = s.get(tripId);
+        rq.onsuccess = () => { const next = rq.result ? fn(rq.result) : null; if (next) s.put(next); };
+      });
+    },
     deleteTripPoints(tripId) { return this.tx('tripPoints', 'readwrite', s => s.delete(tripId)); },
     // Crash-recovery checkpoint. Completed 600-fix chunks are written once; every save after that
     // rewrites only the small 'current' record (session info + newest fixes) instead of the whole
@@ -3213,7 +3517,7 @@
   function defaultMeta() {
     return {
       schemaVersion: SCHEMA_VERSION,
-      settings: { dark: true, autoThemeSolar: false, mountMode: false, devMode: false, breakThresholdSec: 180, autoResumeKmh: 10, accGateM: 25, useSouthIndiaGeoid: false, privacyZone500m: true, privacyRadiusM: 500, privacyZones: [], units: 'metric', currency: '₹', economyUnit: 'KMPL', cockpitSlots: ['dist', 'moving', 'avgMax', 'breaks'], emergencyName: '', emergencyPhone: '', crashDetect: true, ttsEnabled: false, autoDimSec: 30, fatigueMins: 120, overspeedKmh: 100, seenLocationDisclosure: false, bizRatePerKm: 8, autoPocketProximity: false },
+      settings: { dark: true, autoThemeSolar: false, mountMode: false, devMode: false, breakThresholdSec: 180, autoResumeKmh: 10, accGateM: 25, useSouthIndiaGeoid: false, privacyZone500m: true, privacyRadiusM: 500, privacyZones: [], units: 'metric', currency: '₹', economyUnit: 'KMPL', cockpitSlots: ['dist', 'moving', 'avgMax', 'breaks'], emergencyName: '', emergencyPhone: '', crashDetect: true, ttsEnabled: false, autoDimSec: 30, fatigueMins: 120, overspeedKmh: 100, seenLocationDisclosure: false, bizRatePerKm: 8, autoPocketProximity: false, onlineExtras: 'auto', emergencyContacts: [{ name: '', phone: '' }, { name: '', phone: '' }] },
       selectedVehicleId: 1,
       vehicles: [
         { id: 1, name: 'My Motorcycle', type: 'BIKE', odometerKm: 4885, mileageKmpl: 40.0, fuelPrice: 102, breakSec: 180, tankLiters: 14, docs: { insuranceExpiry: '', pucExpiry: '', rcExpiry: '' } },
@@ -3255,6 +3559,8 @@
         cockpitSlots: Array.isArray(s.cockpitSlots) && s.cockpitSlots.length === 4 ? s.cockpitSlots : ['dist', 'moving', 'avgMax', 'breaks'],
         emergencyName: String(s.emergencyName || ''),
         emergencyPhone: String(s.emergencyPhone || ''),
+        emergencyContacts: [0, 1].map(i => ({ name: String(s.emergencyContacts?.[i]?.name || '').slice(0, 40), phone: String(s.emergencyContacts?.[i]?.phone || '').slice(0, 20) })),
+        onlineExtras: ['auto', 'tap', 'off'].includes(s.onlineExtras) ? s.onlineExtras : 'auto',
         crashDetect: s.crashDetect !== undefined ? Boolean(s.crashDetect) : true,
         ttsEnabled: Boolean(s.ttsEnabled),
         autoDimSec: [0, 30, 60, 120].includes(Number(s.autoDimSec)) ? Number(s.autoDimSec) : 30,
@@ -3286,6 +3592,7 @@
   // Gives the APK what its home-screen widget, daily maintenance/document reminders and Bluetooth
   // auto-start need (they run while the app is closed, so they can't ask the page).
   function syncNativeState() {
+    try { syncRideSettings(); } catch {}
     if (!NativeBridge.has('syncRemindersAndWidget')) return;
     try {
       const selV = appState.vehicles.find(v => v.id === appState.selectedVehicleId) || appState.vehicles[0];
@@ -3303,6 +3610,17 @@
         maintenance: appState.maintenance || []
       });
     } catch {}
+  }
+
+  // Everything the Android ride service needs to work by itself with the screen off
+  function syncRideSettings() {
+    if (!NativeBridge.has('syncRideSettings')) return;
+    const st = appState.settings, v = activeSession?.vehicle || appState.vehicles.find(x => x.id === appState.selectedVehicleId) || appState.vehicles[0];
+    NativeBridge.call('syncRideSettings', JSON.stringify({
+      crashDetect: Boolean(st.crashDetect), contacts: sosContacts(), vehicle: v?.name || '',
+      tts: Boolean(st.ttsEnabled), imperial: isImp(), overspeed: Number(st.overspeedKmh) || 0, fatigueMins: Number(st.fatigueMins) || 0,
+      breakSec: activeSession?.breakSec || v?.breakSec || st.breakThresholdSec, resumeKmh: st.autoResumeKmh, accGateM: st.accGateM
+    }));
   }
 
   async function saveMeta() {
@@ -3382,7 +3700,16 @@
     renderResumeBanner();
     renderHome();
     syncNativeState();
-    absorbRecoveredIntoCheckpoint();
+    if (pendingCheckpoint?.rawFixes?.length && !pendingCheckpoint.isSimMode && NativeBridge.call('isRideServiceRunning') === true) {
+      // Only the screen part was closed; Android kept recording. Carry on without asking.
+      startSession(false, pendingCheckpoint);
+      pushToast('Ride continued — nothing was lost');
+    } else {
+      absorbRecoveredIntoCheckpoint();
+    }
+    // Drifters APK: this page started properly. A newly downloaded page that never gets here
+    // (script error, blank screen) is thrown away and the previous version comes back.
+    NativeBridge.call('confirmPageHealthy');
     // Kick off non-blocking MapLibre load AFTER first paint so ghat-road startup is instant
     setTimeout(() => { loadMapLibreAsync(); }, 150);
     importRidesFromV3Once().catch(() => {});
@@ -3523,29 +3850,52 @@
   // CRASH DETECTION + 15-SECOND SOS COUNTDOWN + LIVE LOCATION SHARE
   // =========================================================================
   let sosTimer = null, sosRemaining = 15, crashMotionBound = false;
-  let lastImpactMs = 0;
 
+  // Up to 3 emergency contacts (the first one is the original "SOS contact" setting)
+  function sosContacts() {
+    const st = appState.settings;
+    return [{ name: st.emergencyName, phone: st.emergencyPhone }, ...(st.emergencyContacts || [])]
+      .map(c => ({ name: String(c?.name || '').trim(), phone: String(c?.phone || '').replace(/[^\d+]/g, '') }))
+      .filter(c => c.phone.replace(/\D/g, '').length >= 7);
+  }
+  // The best location that was really measured: this ride's newest usable fix, else the last one the phone saw
+  function sosLocation() {
+    const fixes = activeSession && !activeSession.isSimMode ? activeSession.rawFixes : [];
+    for (let i = fixes.length - 1; i >= 0 && i > fixes.length - 60; i--) if (fixes[i].acc <= 200) return fixes[i];
+    return lastRealFix;
+  }
   function buildSosMessage(reason) {
-    const pos = activeSession?.rawFixes?.[activeSession.rawFixes.length - 1] || lastKnownCoords;
-    const lat = pos?.lat ?? lastKnownCoords.lat;
-    const lon = pos?.lon ?? lastKnownCoords.lon;
-    const veh = activeSession?.vehicle?.name || 'my vehicle';
-    const mapsLink = `https://maps.google.com/?q=${lat.toFixed(5)},${lon.toFixed(5)}`;
-    return `SOS from Drifters! ${reason} while riding ${veh}. My GPS location: ${mapsLink}`;
+    const p = sosLocation();
+    const veh = activeSession?.vehicle?.name;
+    let where = 'My location is not known yet - please call me.';
+    if (p) {
+      const link = `https://maps.google.com/?q=${p.lat.toFixed(5)},${p.lon.toFixed(5)}`;
+      const old = Date.now() - p.ts > 180000;
+      const d = new Date(p.ts), two = n => String(n).padStart(2, '0');
+      const when = `${d.getDate()} ${['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][d.getMonth()]} ${two(d.getHours())}:${two(d.getMinutes())}`;
+      where = `${old ? `Last known location (${when})` : 'My GPS location'}: ${link}`;
+    }
+    return `SOS from Drifters! ${reason}${veh ? ` while riding ${veh}` : ''}. ${where}`;
   }
 
   function dispatchSosNow(reason = 'Emergency help needed') {
     cancelSosCountdown(false);
     const msg = buildSosMessage(reason);
-    const phone = (appState.settings.emergencyPhone || '').replace(/[^\d+]/g, '');
-    if (phone && NativeBridge.sendSms(phone, msg)) {
-      // Android app sends it directly, hands-free (needs the SEND_SMS permission)
-      pushToast(`🆘 SOS SMS sent to ${appState.settings.emergencyName || phone}`, null, null, 7000);
-      speakTts('Emergency SMS sent with your GPS location.', true);
-    } else if (phone) {
-      // Open SMS app pre-filled with GPS link (works even without mobile internet!)
-      window.location.href = `sms:${phone}?body=${encodeURIComponent(msg)}`;
-      pushToast(`Opening SOS SMS to ${appState.settings.emergencyName || phone}`);
+    const people = sosContacts();
+    const names = people.map(c => c.name || c.phone).join(', ');
+    if (people.length && NativeBridge.has('sendSosToAll')) {
+      // Android sends to everyone and keeps retrying when there is no signal; the result arrives as SOS_RESULT
+      const r = NativeBridge.call('sendSosToAll', JSON.stringify(people), msg);
+      if (r === 'SENDING') { pushToast(`🆘 Sending SOS to ${names}...`, null, null, 7000); return; }
+    } else if (people.length && people.map(c => NativeBridge.sendSms(c.phone, msg)).every(Boolean)) {
+      pushToast(`🆘 SOS SMS sent to ${names}`, null, null, 7000);
+      speakTts('Emergency SMS sent.', true);
+      return;
+    }
+    if (people.length) {
+      // Open the SMS app pre-filled (works even without mobile internet)
+      window.location.href = `sms:${people.map(c => c.phone).join(',')}?body=${encodeURIComponent(msg)}`;
+      pushToast(`Opening SOS SMS to ${names}`);
     } else if (navigator.share) {
       navigator.share({ title: 'Drifters Emergency SOS', text: msg }).catch(() => {});
     } else {
@@ -3554,18 +3904,18 @@
     }
   }
 
-  function triggerSosCountdown(reason = 'Possible Crash Detected') {
+  function triggerSosCountdown(reason = 'Possible Crash Detected', seconds = 15) {
     if (typeof wakeFromDim === 'function') { try { wakeFromDim(); } catch {} }
     if (document.getElementById('sos-overlay').classList.contains('active')) return;
-    sosRemaining = 15;
+    sosRemaining = seconds;
     document.getElementById('sos-reason-title').textContent = reason;
     document.getElementById('sos-timer-num').textContent = String(sosRemaining);
-    const pos = activeSession?.rawFixes?.[activeSession.rawFixes.length - 1] || lastKnownCoords;
+    const p = sosLocation(), people = sosContacts();
     document.getElementById('sos-loc-preview').textContent =
-      `GPS: ${(pos?.lat ?? lastKnownCoords.lat).toFixed(4)}, ${(pos?.lon ?? lastKnownCoords.lon).toFixed(4)} • To: ${appState.settings.emergencyName || appState.settings.emergencyPhone || 'Share Sheet'}`;
+      `${p ? `GPS: ${p.lat.toFixed(4)}, ${p.lon.toFixed(4)}` : 'GPS: no location yet'} • To: ${people.map(c => c.name || c.phone).join(', ') || 'Share Sheet'}`;
     document.getElementById('sos-overlay').classList.add('active');
     if (navigator.vibrate) navigator.vibrate([250, 120, 250, 120, 250]);
-    speakTts('Emergency alert triggered. Tap cancel if you are okay.');
+    speakTts('Emergency alert triggered. Tap cancel if you are okay.', true);
 
     clearInterval(sosTimer);
     sosTimer = setInterval(() => {
@@ -3574,6 +3924,54 @@
       if (navigator.vibrate) navigator.vibrate(140);
       if (sosRemaining <= 0) dispatchSosNow(reason);
     }, 1000);
+  }
+
+  /**
+   * Crash judge (pure). One hard knock is not a crash: phones get dropped and Indian roads have potholes.
+   * An alarm needs ALL of:
+   *   1. an impact of >= 28 m/s2 while riding (>= 20 km/h in the 10 s before it),
+   *   2. a sudden stop: under 8 km/h within 8 s of the impact,
+   *   3. no movement of the phone for 8 s afterwards.
+   * Riding on or moving about for 2 minutes cancels it. Same rules as CrashGuard.kt in the Android app.
+   */
+  function createCrashGuard() {
+    let speeds = [], hit = null; // hit: { t0, g, stopTs, lastMove }
+    const verdict = ts => {
+      if (!hit) return null;
+      const since = ts - hit.t0, seen = speeds.filter(s => s.ts > hit.t0);
+      if (hit.stopTs == null && ((since > 8000 && seen.length) || since > 120000)) { hit = null; return 'dismissed'; }
+      const stopped = hit.stopTs != null || (!seen.length && since > 20000); // GPS lost after the impact
+      if (stopped && since >= 10000 && ts - hit.lastMove >= 8000) { const g = hit.g; hit = null; return { alarm: true, g }; }
+      if (since > 120000) { hit = null; return 'dismissed'; }
+      return null;
+    };
+    return {
+      get watching() { return Boolean(hit); },
+      onSpeed(ts, kmh) {
+        if (!Number.isFinite(kmh)) return null;
+        speeds.push({ ts, kmh });
+        while (speeds.length && ts - speeds[0].ts > 180000) speeds.shift();
+        if (hit && ts > hit.t0) {
+          if (kmh < 8 && hit.stopTs == null && ts - hit.t0 <= 8000) hit.stopTs = ts;
+          if (hit.stopTs != null && kmh >= 15) { hit = null; return 'dismissed'; }
+        }
+        return verdict(ts);
+      },
+      onAccel(ts, mag) {
+        if (mag >= 28) {
+          if (!hit) {
+            const recent = speeds.filter(s => ts - s.ts <= 10000 && s.ts <= ts), last = speeds[speeds.length - 1];
+            const before = recent.length ? Math.max(...recent.map(s => s.kmh)) : (last && ts - last.ts <= 60000 ? last.kmh : 0);
+            if (before >= 20) hit = { t0: ts, g: mag / 9.81, stopTs: null, lastMove: ts };
+          } else { hit.lastMove = ts; hit.g = Math.max(hit.g, mag / 9.81); }
+        } else if (hit && mag > 3) hit.lastMove = ts;
+        return verdict(ts);
+      }
+    };
+  }
+  let crashGuard = createCrashGuard();
+  function onCrashVerdict(v) {
+    if (v && v.alarm && activeSession) triggerSosCountdown(`Possible Crash (${v.g.toFixed(1)}G)`, 30);
   }
 
   function cancelSosCountdown(showMsg = true) {
@@ -3595,14 +3993,8 @@
     const acc = e.acceleration; // Linear accel (gravity excluded)
     if (!acc || (acc.x == null && acc.y == null && acc.z == null)) return;
     const mag = Math.hypot(acc.x || 0, acc.y || 0, acc.z || 0);
-    if (appState.settings.crashDetect && isCrashImpactAccel(acc.x, acc.y, acc.z)) {
-      const now = Date.now();
-      if (now - lastImpactMs > 30000) {
-        lastImpactMs = now;
-        triggerSosCountdown('High-Impact Crash Detected');
-      }
-      return;
-    }
+    // In the Android app the ride service judges crashes itself (also with the screen off)
+    if (appState.settings.crashDetect && !NativeBridge.has('syncRideSettings')) onCrashVerdict(crashGuard.onAccel(Date.now(), mag));
     // Pothole / rough-road bump detector (11–27.5 m/s² while moving, debounced 1.5s)
     if (activeSession.lastKnownState === 'MOVING' && mag >= 11.0 && mag < 28.0) {
       const now = Date.now();
@@ -3649,9 +4041,10 @@
   }
 
   async function shareLiveLocation() {
-    const pos = activeSession?.rawFixes?.[activeSession.rawFixes.length - 1] || lastKnownCoords;
+    const pos = sosLocation();
+    if (!pos) { pushToast('No GPS location yet — try again in a few seconds'); return; }
     const snap = activeSession ? deriveActiveSnapshot() : null;
-    const lat = pos?.lat ?? lastKnownCoords.lat, lon = pos?.lon ?? lastKnownCoords.lon;
+    const lat = pos.lat, lon = pos.lon;
     const mapsLink = `https://maps.google.com/?q=${lat.toFixed(5)},${lon.toFixed(5)}`;
     const veh = activeSession?.vehicle?.name || 'my ride';
     const text = `Live update from Drifters (${veh}): currently at ${mapsLink}` +
@@ -3814,23 +4207,30 @@
     return '🌤️ Fair';
   }
 
-  async function fetchOpenMeteoWeather(lat, lon) {
-    if (!navigator.onLine || !Number.isFinite(lat) || !Number.isFinite(lon)) return null;
-    const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
-    const t = setTimeout(() => { if (ctrl) ctrl.abort(); }, 3500);
+  // Weather for the area (rounded to ~10 km) at a given time. Older rides get the weather of that day,
+  // not today's: recent days from the forecast API, older ones from the archive.
+  async function fetchOpenMeteoWeather(lat, lon, atMs = Date.now()) {
+    if (!onlineAllowed(false) || !Number.isFinite(lat) || !Number.isFinite(lon)) return null;
+    const ctrl = new AbortController(), t = setTimeout(() => ctrl.abort(), 6000);
     try {
-      const url = `https://api.open-meteo.com/v1/forecast?latitude=${lat.toFixed(4)}&longitude=${lon.toFixed(4)}&current_weather=true`;
-      const res = await fetch(url, { signal: ctrl ? ctrl.signal : undefined });
-      clearTimeout(t);
+      const age = Date.now() - atMs, where = `latitude=${lat.toFixed(1)}&longitude=${lon.toFixed(1)}`;
+      if (age < 5400000) {
+        const res = await fetch(`https://api.open-meteo.com/v1/forecast?${where}&current_weather=true`, { signal: ctrl.signal });
+        if (!res.ok) return null;
+        const cw = (await res.json()).current_weather;
+        if (!cw || !Number.isFinite(cw.temperature)) return null;
+        return { tempC: Math.round(cw.temperature), code: cw.weathercode, label: wmoWeatherLabel(cw.weathercode), windKmh: Math.round(cw.windspeed || 0) };
+      }
+      const day = ms => new Date(ms).toISOString().slice(0, 10);
+      const host = age < 60 * 86400000 ? 'https://api.open-meteo.com/v1/forecast' : 'https://archive-api.open-meteo.com/v1/archive';
+      const res = await fetch(`${host}?${where}&hourly=temperature_2m,weather_code,wind_speed_10m&timeformat=unixtime&start_date=${day(atMs)}&end_date=${day(atMs)}`, { signal: ctrl.signal });
       if (!res.ok) return null;
-      const data = await res.json();
-      const cw = data.current_weather;
-      if (!cw || !Number.isFinite(cw.temperature)) return null;
-      return { tempC: Math.round(cw.temperature), code: cw.weathercode, label: wmoWeatherLabel(cw.weathercode), windKmh: Math.round(cw.windspeed || 0) };
-    } catch {
-      clearTimeout(t);
-      return null;
-    }
+      const h = (await res.json()).hourly;
+      let k = -1;
+      (h?.time || []).forEach((s, i) => { if (Number.isFinite(h.temperature_2m[i]) && (k < 0 || Math.abs(s * 1000 - atMs) < Math.abs(h.time[k] * 1000 - atMs))) k = i; });
+      if (k < 0) return null;
+      return { tempC: Math.round(h.temperature_2m[k]), code: h.weather_code[k], label: wmoWeatherLabel(h.weather_code[k]), windKmh: Math.round(h.wind_speed_10m[k] || 0) };
+    } catch { return null; } finally { clearTimeout(t); }
   }
 
   function evaluateRoadQuality(bumpCount, totalDistM) {
@@ -3920,6 +4320,427 @@
       sprint.startMs = null;
     }
     return sprint;
+  }
+
+
+  // =========================================================================
+  // V2.2 ONLINE HELPERS: RAINVIEWER RADAR, OPEN-METEO DEM ELEVATION & OSM ROAD MATCH
+  // =========================================================================
+  let _rainRadarCache = { ts: 0, tileUrl: null, frameTime: 0 };
+  async function fetchRainViewerTileInfo() {
+    if (!onlineAllowed(false)) return null;
+    if (_rainRadarCache.tileUrl && Date.now() - _rainRadarCache.ts < 240000) return _rainRadarCache;
+    const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    const t = setTimeout(() => { if (ctrl) ctrl.abort(); }, 4500);
+    try {
+      const res = await fetch('https://api.rainviewer.com/public/weather-maps.json', { signal: ctrl ? ctrl.signal : undefined });
+      clearTimeout(t);
+      if (!res.ok) return null;
+      const data = await res.json();
+      const past = data?.radar?.past || [];
+      const latest = past[past.length - 1];
+      if (!latest?.path) return null;
+      const host = data.host || 'https://tilecache.rainviewer.com';
+      _rainRadarCache = {
+        ts: Date.now(),
+        tileUrl: `${host}${latest.path}/256/{z}/{x}/{y}/2/1_1.png`,
+        frameTime: (latest.time || 0) * 1000
+      };
+      return _rainRadarCache;
+    } catch {
+      clearTimeout(t);
+      return null;
+    }
+  }
+
+  // ---- What may leave the phone ----
+  // Settings > Online extras: 'auto' (after each ride), 'tap' (only when you press the button), 'off'.
+  // Start, end and named privacy zones are NEVER sent, whatever the export setting is.
+  function onlineAllowed(auto) {
+    const m = appState.settings.onlineExtras;
+    return Boolean(navigator.onLine) && m !== 'off' && (!auto || m === 'auto');
+  }
+  function onlineOffReason() {
+    return appState.settings.onlineExtras === 'off' ? 'Online extras are off (Garage > Settings)' : 'No internet or service busy — try again later';
+  }
+  function onlineSafeMask(fixes) {
+    const st = appState.settings, r = st.privacyRadiusM || 500, zones = st.privacyZones || [];
+    if (!fixes || !fixes.length) return [];
+    const hide = [{ ...fixes[0], r }, { ...fixes[fixes.length - 1], r }, ...zones];
+    return fixes.map(f => !hide.some(z => GeoMath.haversineMeters(z.lat, z.lon, f.lat, f.lon) <= z.r));
+  }
+
+  // Elevation for a ride: one point every ~90 m of road (the resolution of the Copernicus data),
+  // up to 1,500 points (15 small requests), then interpolated by distance along the road.
+  async function fetchDemForFixes(rawFixes) {
+    const ok = onlineSafeMask(rawFixes);
+    const cum = [0]; let kept = rawFixes[0], d = 0;
+    for (let i = 1; i < rawFixes.length; i++) {
+      const s = GeoMath.haversineMeters(kept.lat, kept.lon, rawFixes[i].lat, rawFixes[i].lon);
+      if (s >= 12) { d += s; kept = rawFixes[i]; cum.push(d); } else cum.push(d);
+    }
+    if (d < 200) return null;
+    const spacing = Math.max(90, d / 1500), samples = [];
+    let nextD = 0;
+    for (let i = 0; i < rawFixes.length; i++) if (ok[i] && cum[i] >= nextD) { samples.push(i); nextD = cum[i] + spacing; }
+    if (samples.length < 2) return null;
+    const elev = [];
+    for (let k = 0; k < samples.length; k += 100) {
+      const part = samples.slice(k, k + 100);
+      const ctrl = new AbortController(), timer = setTimeout(() => ctrl.abort(), 9000);
+      try {
+        const q = key => part.map(i => rawFixes[i][key].toFixed(5)).join(',');
+        const res = await fetch(`https://api.open-meteo.com/v1/elevation?latitude=${q('lat')}&longitude=${q('lon')}`, { signal: ctrl.signal });
+        if (!res.ok) return null;
+        const e = (await res.json())?.elevation;
+        if (!Array.isArray(e) || e.length !== part.length) return null;
+        elev.push(...e.map(Number));
+      } catch { return null; } finally { clearTimeout(timer); }
+    }
+    const out = new Array(rawFixes.length).fill(null);
+    for (let s = 0; s < samples.length; s++) {
+      const a = samples[s];
+      if (Number.isFinite(elev[s])) out[a] = elev[s];
+      if (s + 1 >= samples.length) break;
+      const b = samples[s + 1], len = cum[b] - cum[a];
+      if (len > spacing * 4 || !Number.isFinite(elev[s]) || !Number.isFinite(elev[s + 1])) continue; // hidden or missing stretch
+      for (let j = a + 1; j < b; j++) if (ok[j]) out[j] = elev[s] + (elev[s + 1] - elev[s]) * (len > 0 ? (cum[j] - cum[a]) / len : 0);
+    }
+    return { alts: out.map(v => v == null ? null : Number(v.toFixed(1))), spacingM: spacing };
+  }
+
+  // Recomputes climb and road type for a ride from its points (used after a sync and after every edit)
+  function applyTerrainToTrip(trip, rawFixes, points, geoidOffsetM = 0) {
+    const dem = new Map(rawFixes.filter(f => f.demAlt != null).map(f => [f.ts, f.demAlt]));
+    points.forEach(p => { if (dem.has(p.ts)) p.demAlt = dem.get(p.ts); });
+    trip.demStats = dem.size ? { ...GeoMath.computeDemAndGrade(points, points.map(p => p.demAlt ?? null)), syncedAtMs: trip.demStats?.syncedAtMs || Date.now() } : null;
+    trip.roadBreakdown = GeoMath.computeRoadBreakdown(points, geoidOffsetM);
+  }
+
+  async function fetchAndApplyDemElevation(trip, rawFixes, auto = false) {
+    if (!onlineAllowed(auto) || !rawFixes || rawFixes.length < 2) return null;
+    const got = await fetchDemForFixes(rawFixes);
+    if (!got) return null;
+    const byTs = new Map(); rawFixes.forEach((f, i) => { if (got.alts[i] != null) byTs.set(f.ts, got.alts[i]); });
+    // Add the heights to the ride as it is NOW (notes, photos, break edits made meanwhile are kept)
+    let rec = null;
+    await DB.patchTripPoints(trip.id, r => {
+      r.rawFixes.forEach(f => { if (byTs.has(f.ts)) f.demAlt = byTs.get(f.ts); });
+      rec = r; return r;
+    });
+    const live = appState.trips.find(t => t.id === trip.id);
+    if (!rec || !live) return null; // deleted meanwhile
+    const geoid = appState.settings.useSouthIndiaGeoid ? -85 : 0;
+    const derived = GeoMath.deriveTripFromRawFixes(rec.rawFixes, rec.manualEvents || [], {
+      startMs: live.startMs, breakThresholdMs: live.configUsed?.breakThresholdMs ?? 180000,
+      autoResumeKmh: live.configUsed?.autoResumeKmh ?? 10, accGateM: live.configUsed?.accGateM ?? 25, geoidOffsetM: geoid
+    }, live.endMs, true);
+    const next = { demStats: { syncedAtMs: Date.now() } };
+    applyTerrainToTrip(next, rec.rawFixes, derived.points, geoid);
+    next.demStats.spacingM = Math.round(got.spacingM);
+    if (live.roadBreakdown?.source === 'osm') delete next.roadBreakdown;
+    await patchTrip(trip.id, next);
+    if (openedTripId === trip.id && openedTripRaw) {
+      openedTripRaw.rawFixes.forEach(f => { if (byTs.has(f.ts)) f.demAlt = byTs.get(f.ts); });
+      openedTripRaw.derived.points.forEach(p => { if (byTs.has(p.ts)) p.demAlt = byTs.get(p.ts); });
+    }
+    return live.demStats;
+  }
+
+  // Redraws only what an online result changes, so a note being typed or the open tab isn't disturbed
+  function refreshOpenedTripTerrain(tripId) {
+    if (activeScreen !== 'detail' || openedTripId !== tripId || !openedTripRaw) return;
+    const t = appState.trips.find(x => x.id === tripId);
+    if (!t) return;
+    renderDetailKpis(t, openedTripRaw.derived);
+    renderDetailGhatWeatherCard(t, openedTripRaw.derived);
+    renderDetailChart(t, openedTripRaw.derived);
+  }
+
+  async function fetchOsmRoadEnrichment(trip, rawFixesAll, auto = false) {
+    if (!onlineAllowed(auto) || !rawFixesAll || rawFixesAll.length < 2) return null;
+    const mask = onlineSafeMask(rawFixesAll), rawFixes = rawFixesAll.filter((_, i) => mask[i]);
+    if (rawFixes.length < 2) return null;
+    const n = rawFixes.length;
+    const count = Math.min(8, n);
+    const clauses = [];
+    for (let k = 0; k < count; k++) {
+      const p = rawFixes[Math.round((k / Math.max(1, count - 1)) * (n - 1))];
+      clauses.push(`way(around:45,${p.lat.toFixed(5)},${p.lon.toFixed(5)})["highway"];`);
+    }
+    const query = `[out:json][timeout:6];(${clauses.join('')});out tags;`;
+    const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    const t = setTimeout(() => { if (ctrl) ctrl.abort(); }, 7000);
+    try {
+      const res = await fetch('https://overpass-api.de/api/interpreter', {
+        method: 'POST',
+        body: 'data=' + encodeURIComponent(query),
+        signal: ctrl ? ctrl.signal : undefined
+      });
+      clearTimeout(t);
+      if (!res.ok) return null;
+      const data = await res.json();
+      const els = Array.isArray(data?.elements) ? data.elements : [];
+      if (!els.length) return null;
+
+      let hwyHits = 0, cityHits = 0;
+      const refsSet = new Set();
+      for (const el of els) {
+        const hw = (el.tags?.highway || '').toLowerCase();
+        const ref = (el.tags?.ref || '').trim();
+        if (ref && /^(NH|SH|NE|AH|MDR)/i.test(ref)) refsSet.add(ref.toUpperCase());
+        if (['motorway', 'motorway_link', 'trunk', 'trunk_link', 'primary', 'primary_link'].includes(hw)) hwyHits++;
+        else if (['secondary', 'tertiary', 'residential', 'unclassified', 'living_street', 'service'].includes(hw)) cityHits++;
+      }
+      // Keep Ghat share from telemetry/DEM slope & hairpins; split remaining non-ghat share with OSM road class!
+      const live = appState.trips.find(t => t.id === trip.id);
+      if (!live) return null; // deleted meanwhile
+      const base = live.roadBreakdown || GeoMath.computeRoadBreakdown(rawFixes.map(f => ({ ...f, isSignalGap: false, state: 'MOVING' })), 0);
+      const totM = Math.max(1, (base.highwayM || 0) + (base.ghatM || 0) + (base.cityM || 0));
+      const ghatPct = base.ghatPct || 0;
+      const remPct = Math.max(0, 100 - ghatPct);
+      let highwayPct = base.highwayPct, cityPct = base.cityPct;
+      if (hwyHits + cityHits > 0) {
+        const osmHwyRatio = hwyHits / (hwyHits + cityHits);
+        highwayPct = remPct * osmHwyRatio;
+        cityPct = remPct * (1 - osmHwyRatio);
+      }
+      const roadBreakdown = {
+        highwayM: totM * (highwayPct / 100),
+        ghatM: totM * (ghatPct / 100),
+        cityM: totM * (cityPct / 100),
+        highwayPct, ghatPct, cityPct,
+        source: 'osm',
+        refs: [...refsSet].slice(0, 5)
+      };
+      await patchTrip(trip.id, { roadBreakdown });
+      return roadBreakdown;
+    } catch {
+      clearTimeout(t);
+      return null;
+    }
+  }
+
+  // =========================================================================
+  // V2.2 PURE OVERALL DASHBOARD ANALYTICS ENGINE
+  // =========================================================================
+  function computeDashboardAnalytics(trips, fuelLogs, periodKey, vehicleIdFilter, includeSamples, nowMs = Date.now()) {
+    const periodDays = periodKey === 'week' ? 7 : (periodKey === 'month' ? 30 : (periodKey === 'quarter' ? 90 : (periodKey === 'year' ? 365 : 0)));
+    const periodMs = periodDays * 86400000;
+    // "7D" = today and the 6 days before it, from midnight
+    const midnight = new Date(nowMs); midnight.setHours(0, 0, 0, 0); midnight.setDate(midnight.getDate() - (periodDays - 1));
+    const cutoffMs = periodMs ? midnight.getTime() : 0;
+    const prevCutoffMs = periodMs ? cutoffMs - periodMs : 0;
+
+    const baseTrips = (trips || []).filter(t => {
+      if (!includeSamples && (t.isSample || t.isDemo)) return false;
+      if (vehicleIdFilter !== 'ALL' && t.vehicleId !== Number(vehicleIdFilter)) return false;
+      return true;
+    });
+
+    const curTrips = baseTrips.filter(t => !cutoffMs || t.startMs >= cutoffMs).sort((a, b) => a.startMs - b.startMs);
+    const prevTrips = periodMs ? baseTrips.filter(t => t.startMs >= prevCutoffMs && t.startMs < cutoffMs) : [];
+
+    const agg = (arr) => {
+      let distM = 0, movMs = 0, brkMs = 0, elevGainM = 0, fuelSpend = 0, tollSpend = 0, otherSpend = 0;
+      let p80WeightSum = 0, z0W = 0, z40W = 0, z60W = 0, z80W = 0, z100W = 0;
+      let hwyM = 0, ghatM = 0, cityM = 0;
+      let recLongTrip = null, recBestStintDist = null, recBestStintTime = null, recMaxSpd = null, recSteepGrade = null;
+
+      for (const t of arr) {
+        const m = t.metrics || {};
+        const dM = Number(m.totalDistanceM) || 0;
+        const mv = Number(m.movingTimeMs) || 0;
+        const br = Number(m.breakTimeMs) || 0;
+        distM += dM; movMs += mv; brkMs += br;
+        elevGainM += Number(t.demStats?.gainM ?? m.elevation?.gainM) || 0;
+        fuelSpend += Number(t.estFuelCost) || 0;
+        for (const x of (t.expenses || [])) {
+          const amt = Number(x.amount) || 0;
+          if ((x.cat || '').toLowerCase().includes('toll')) tollSpend += amt;
+          else otherSpend += amt;
+        }
+        p80WeightSum += (Number(m.cruisingSpeedP80Kmh) || 0) * mv;
+        const z = m.zones || {};
+        z0W += (Number(z.z0) || 0) * mv;
+        z40W += (Number(z.z40) || 0) * mv;
+        z60W += (Number(z.z60) || 0) * mv;
+        z80W += (Number(z.z80) || 0) * mv;
+        z100W += (Number(z.z100) || 0) * mv;
+
+        const rb = t.roadBreakdown;
+        if (rb && ((rb.highwayM || 0) + (rb.ghatM || 0) + (rb.cityM || 0)) > 0) {
+          hwyM += Number(rb.highwayM) || 0;
+          ghatM += Number(rb.ghatM) || 0;
+          cityM += Number(rb.cityM) || 0;
+        } else {
+          // Estimate from speed zones & elevation for older saved trips without cached roadBreakdown
+          const ghatEst = (Number(t.demStats?.gainM ?? m.elevation?.gainM) || 0) >= 180 ? 0.35 : 0.05;
+          const hwyEst = Math.min(1 - ghatEst, ((Number(z.z60) || 0) + (Number(z.z80) || 0) + (Number(z.z100) || 0)) / 100);
+          const cityEst = Math.max(0, 1 - ghatEst - hwyEst);
+          ghatM += dM * ghatEst; hwyM += dM * hwyEst; cityM += dM * cityEst;
+        }
+
+        if (!recLongTrip || dM > recLongTrip.val) recLongTrip = { val: dM, trip: t };
+        if (!recBestStintDist || (m.bestNonStopDistanceM || 0) > recBestStintDist.val) recBestStintDist = { val: m.bestNonStopDistanceM || 0, trip: t };
+        if (!recBestStintTime || (m.bestNonStopTimeMs || 0) > recBestStintTime.val) recBestStintTime = { val: m.bestNonStopTimeMs || 0, trip: t };
+        if (!recMaxSpd || (m.maxSpeedKmh || 0) > recMaxSpd.val) recMaxSpd = { val: m.maxSpeedKmh || 0, trip: t };
+        const mg = Number(t.demStats?.maxGradePct) || 0;
+        if (mg > 0 && (!recSteepGrade || mg > recSteepGrade.val)) recSteepGrade = { val: mg, trip: t };
+      }
+
+      const avgSpdKmh = movMs > 0 ? (distM / 1000) / (movMs / 3600000) : 0;
+      const p80CruiseKmh = movMs > 0 ? (p80WeightSum / movMs) : 0;
+      const zTot = Math.max(1, z0W + z40W + z60W + z80W + z100W);
+      const rTot = Math.max(1, hwyM + ghatM + cityM);
+      const totalSpend = fuelSpend + tollSpend + otherSpend;
+      const costPerKm = distM > 100 ? totalSpend / (distM / 1000) : 0;
+      return {
+        count: arr.length, distM, movMs, brkMs, elevGainM, avgSpdKmh, p80CruiseKmh,
+        fuelSpend, tollSpend, otherSpend, totalSpend, costPerKm,
+        zones: { z0: (z0W / zTot) * 100, z40: (z40W / zTot) * 100, z60: (z60W / zTot) * 100, z80: (z80W / zTot) * 100, z100: (z100W / zTot) * 100 },
+        roads: { highwayM: hwyM, ghatM, cityM, highwayPct: (hwyM / rTot) * 100, ghatPct: (ghatM / rTot) * 100, cityPct: (cityM / rTot) * 100 },
+        recLongTrip, recBestStintDist, recBestStintTime, recMaxSpd, recSteepGrade
+      };
+    };
+
+    const cur = agg(curTrips);
+    const prev = agg(prevTrips);
+    const deltaPct = (c, p) => (periodMs && p > 0) ? Math.round(((c - p) / p) * 100) : null;
+
+    // 1. Distance & trips over time. Every day / week / month of the period gets a slot, also those
+    //    without a ride, so gaps are visible and the bars always add up to the total above.
+    const DAY = 86400000, noon = ms => { const d = new Date(ms); d.setHours(12, 0, 0, 0); return d; };
+    const two = n => String(n).padStart(2, '0'), ymd = d => `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`;
+    const firstMs = curTrips.length ? curTrips[0].startMs : nowMs;
+    const spanMonths = (new Date(nowMs).getFullYear() - new Date(firstMs).getFullYear()) * 12 + new Date(nowMs).getMonth() - new Date(firstMs).getMonth() + 1;
+    const bucketMode = (periodKey === 'week' || periodKey === 'month') ? 'day' : (periodKey === 'quarter' ? 'week' : (periodKey === 'all' && spanMonths > 24 ? 'year' : 'month'));
+    const bucketStart = ms => {
+      const d = noon(ms);
+      if (bucketMode === 'week') d.setDate(d.getDate() - (d.getDay() + 6) % 7);
+      if (bucketMode === 'month') d.setDate(1);
+      if (bucketMode === 'year') d.setMonth(0, 1);
+      return d;
+    };
+    const step = d => {
+      if (bucketMode === 'day') d.setDate(d.getDate() + 1);
+      else if (bucketMode === 'week') d.setDate(d.getDate() + 7);
+      else if (bucketMode === 'month') d.setMonth(d.getMonth() + 1);
+      else d.setFullYear(d.getFullYear() + 1);
+      return d;
+    };
+    const bucketLabel = d => bucketMode === 'year' ? String(d.getFullYear())
+      : bucketMode === 'month' ? d.toLocaleDateString('en-IN', { month: 'short', year: '2-digit' })
+      : d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short' });
+    const bucketsMap = new Map();
+    for (let d = bucketStart(cutoffMs || firstMs), end = noon(nowMs), guard = 0; d <= end && guard < 400; step(d), guard++) {
+      bucketsMap.set(ymd(d), { key: ymd(d), lbl: bucketLabel(d), distM: 0, trips: 0, movMs: 0 });
+    }
+    for (const t of curTrips) {
+      const d = bucketStart(t.startMs), key = ymd(d);
+      const b = bucketsMap.get(key) || { key, lbl: bucketLabel(d), distM: 0, trips: 0, movMs: 0 };
+      b.distM += t.metrics.totalDistanceM || 0; b.trips += 1; b.movMs += t.metrics.movingTimeMs || 0;
+      bucketsMap.set(key, b);
+    }
+    const distBuckets = curTrips.length ? [...bucketsMap.values()].sort((a, b) => a.key.localeCompare(b.key)) : [];
+
+    // 2. Chronological Pace Progression (last 16 trips in filter)
+    const paceSeries = curTrips.slice(-16).map(t => ({
+      id: t.id, title: t.title, dateLbl: new Date(t.startMs).toLocaleDateString('en-IN', { day: '2-digit', month: 'short' }),
+      avgKmh: Number(t.metrics.avgMovingSpeedKmh) || 0,
+      p80Kmh: Number(t.metrics.cruisingSpeedP80Kmh) || 0
+    }));
+
+    // 3. 16-Week Activity Calendar Heatmap (112 days ending today) + Streaks
+    const dayKey = (ms) => {
+      const d = new Date(ms);
+      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    };
+    const distByDay = new Map();
+    for (const t of baseTrips) {
+      const k = dayKey(t.startMs);
+      distByDay.set(k, (distByDay.get(k) || 0) + (t.metrics.totalDistanceM || 0));
+    }
+    // 16 whole weeks, Monday to Sunday; the last column is this week (days still to come are marked)
+    const calendarDays = [], today = noon(nowMs), calStart = noon(nowMs);
+    calStart.setDate(calStart.getDate() - (calStart.getDay() + 6) % 7 - 15 * 7);
+    let bestStreak = 0, curStreak = 0, runStreak = 0;
+    for (let i = 0, d = new Date(calStart); i < 112; i++, d.setDate(d.getDate() + 1)) {
+      const k = dayKey(d.getTime()), future = d > today;
+      const dKm = future ? 0 : (distByDay.get(k) || 0) / 1000;
+      const lvl = dKm <= 0 ? 0 : (dKm < 15 ? 1 : (dKm < 50 ? 2 : (dKm < 120 ? 3 : 4)));
+      calendarDays.push({ key: k, km: dKm, lvl, future });
+      if (dKm > 0) { runStreak++; if (runStreak > bestStreak) bestStreak = runStreak; } else runStreak = 0;
+    }
+    // Current streak counts back from today (or from yesterday if there's no ride yet today)
+    const past = calendarDays.filter(x => !x.future);
+    let idxS = past.length - 1;
+    if (past[idxS].km <= 0) idxS--;
+    while (idxS >= 0 && past[idxS].km > 0) { curStreak++; idxS--; }
+
+    // 4. Day-of-Week (Mon..Sun) & Time-of-Day Breakdown
+    const dowLabels = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+    const dowDistM = [0, 0, 0, 0, 0, 0, 0];
+    const todLabels = ['Morning (5–11)', 'Afternoon (12–16)', 'Evening (17–20)', 'Night (21–4)'];
+    const todTrips = [0, 0, 0, 0];
+    for (const t of curTrips) {
+      const d = new Date(t.startMs);
+      const dowIdx = (d.getDay() + 6) % 7;
+      dowDistM[dowIdx] += t.metrics.totalDistanceM || 0;
+      const hr = d.getHours();
+      const todIdx = (hr >= 5 && hr <= 11) ? 0 : (hr >= 12 && hr <= 16 ? 1 : (hr >= 17 && hr <= 20 ? 2 : 3));
+      todTrips[todIdx] += 1;
+    }
+
+    // 5. Full-to-Full Real Fuel Economy Trend Series (Dashboard Odometer Only)
+    const vLogs = (fuelLogs || [])
+      .filter(f => (vehicleIdFilter === 'ALL' || f.vehicleId === Number(vehicleIdFilter)) && f.liters > 0 && f.odometerKm > 0)
+      .sort((a, b) => (a.vehicleId - b.vehicleId) || (a.odometerKm - b.odometerKm));
+    const economyTrend = [];
+    const byVeh = new Map();
+    for (const f of vLogs) {
+      const arr = byVeh.get(f.vehicleId) || [];
+      arr.push(f); byVeh.set(f.vehicleId, arr);
+    }
+    for (const [, arr] of byVeh.entries()) {
+      const fullIdx = [];
+      arr.forEach((e, i) => { if (e.isFullTank) fullIdx.push(i); });
+      for (let k = 1; k < fullIdx.length; k++) {
+        const a = fullIdx[k - 1], b = fullIdx[k];
+        const dist = arr[b].odometerKm - arr[a].odometerKm;
+        let liters = 0;
+        for (let j = a + 1; j <= b; j++) liters += arr[j].liters;
+        if (dist > 0 && liters > 0) {
+          const endTs = arr[b].dateMs || arr[b].ts || nowMs;
+          if (cutoffMs && endTs < cutoffMs) continue;
+          economyTrend.push({
+            vehicleId: arr[b].vehicleId,
+            ts: arr[b].dateMs || arr[b].ts || nowMs,
+            lbl: new Date(arr[b].dateMs || arr[b].ts || nowMs).toLocaleDateString('en-IN', { day: '2-digit', month: 'short' }),
+            kmpl: dist / liters
+          });
+        }
+      }
+    }
+    economyTrend.sort((a, b) => a.ts - b.ts);
+    const economySeries = [...byVeh.keys()].map(id => ({ vehicleId: id, points: economyTrend.filter(e => e.vehicleId === id).slice(-12) })).filter(s => s.points.length);
+
+    return {
+      list: curTrips,
+      cur,
+      deltas: {
+        trips: deltaPct(cur.count, prev.count),
+        dist: deltaPct(cur.distM, prev.distM),
+        mov: deltaPct(cur.movMs, prev.movMs),
+        avgSpd: deltaPct(cur.avgSpdKmh, prev.avgSpdKmh),
+        spend: deltaPct(cur.totalSpend, prev.totalSpend)
+      },
+      bucketMode, distBuckets, paceSeries,
+      calendarDays, curStreak, bestStreak,
+      dow: dowLabels.map((lbl, i) => ({ lbl, distM: dowDistM[i] })),
+      tod: todLabels.map((lbl, i) => ({ lbl, count: todTrips[i] })),
+      economyTrend: economyTrend.slice(-12), economySeries
+    };
   }
 
   function setOdometer(el, text) {
@@ -4189,6 +5010,8 @@
     let map = null, ready = false, initStarted = false;
     let lastPts = [], lastBreaks = [], lastHi = null, lastSegPts = null;
     let followActive = isLiveMode;
+    let radarEnabled = false, radarTileUrl = null, radarShownUrl = null, radarTimer = null, radarBtn = null;
+    const radarCredit = document.getElementById(divId + '-radar-credit');
     let hasFittedOnce = false;
 
     const styleUrl = () => appState.settings.dark
@@ -4260,6 +5083,26 @@
       if (cvs) cvs.style.display = 'none';
     }
 
+    function ensureRadarLayer() {
+      if (!map || !map.isStyleLoaded()) return;
+      if (radarEnabled && radarTileUrl) {
+        if (map.getSource('rain-radar') && radarShownUrl !== radarTileUrl) { // a newer radar picture
+          if (map.getLayer('rain-radar-layer')) map.removeLayer('rain-radar-layer');
+          map.removeSource('rain-radar');
+        }
+        if (!map.getSource('rain-radar')) {
+          radarShownUrl = radarTileUrl;
+          // RainViewer serves tiles up to zoom 7; closer in, the map enlarges those
+          map.addSource('rain-radar', { type: 'raster', tiles: [radarTileUrl], tileSize: 256, maxzoom: 7, attribution: 'Weather data by <a href="https://www.rainviewer.com/" target="_blank">RainViewer</a>' });
+          const beforeId = map.getLayer('route-line') ? 'route-line' : undefined;
+          map.addLayer({ id: 'rain-radar-layer', type: 'raster', source: 'rain-radar', paint: { 'raster-opacity': 0.62 } }, beforeId);
+        }
+      } else {
+        if (map.getLayer('rain-radar-layer')) map.removeLayer('rain-radar-layer');
+        if (map.getSource('rain-radar')) map.removeSource('rain-radar');
+      }
+    }
+
     function ensureLayers() {
       if (!map || !map.isStyleLoaded()) return;
       if (!map.getSource('route')) {
@@ -4318,6 +5161,7 @@
         if (b.lat || b.lon) pins.push({ type: 'Feature', properties: { color: '#38BDF8' }, geometry: { type: 'Point', coordinates: [b.lon, b.lat] } });
       });
       map.getSource('pins')?.setData({ type: 'FeatureCollection', features: pins });
+      ensureRadarLayer();
       applyPuckOnly();
 
       if (isLiveMode && followActive && lastPts.length) {
@@ -4390,6 +5234,8 @@
     }
 
     return {
+      // Signal is back: load the map library or the map style that failed earlier
+      retry() { if (!map) { if (lastPts.length || activeScreen === (isLiveMode ? 'active' : 'detail')) ensureInit(); } else if (!ready) map.setStyle(styleUrl()); },
       refreshTheme() { if (!map) { drawFallbackCanvas(); return; } ready = false; map.setStyle(styleUrl()); },
       setRoute(pts, breaks, resetFit = false) {
         lastPts = pts; lastBreaks = breaks; lastHi = null; lastSegPts = null;
@@ -4419,17 +5265,70 @@
           fitRouteBounds();
         }
       },
+      async toggleRadar(btnEl) {
+        if (radarEnabled) {
+          radarEnabled = false;
+          clearInterval(radarTimer); radarTimer = null;
+          if (radarCredit) radarCredit.style.display = 'none';
+          ensureRadarLayer();
+          if (btnEl) { btnEl.classList.remove('on'); btnEl.textContent = '🌧️ Radar'; }
+          pushToast('Rain radar hidden');
+          return false;
+        }
+        if (btnEl) btnEl.textContent = '🌧️ Loading...';
+        const info = await fetchRainViewerTileInfo();
+        if (!info?.tileUrl) {
+          if (btnEl) { btnEl.classList.remove('on'); btnEl.textContent = '🌧️ Radar'; }
+          pushToast('Rain radar: ' + onlineOffReason());
+          return false;
+        }
+        radarEnabled = true;
+        radarTileUrl = info.tileUrl;
+        radarBtn = btnEl;
+        if (radarCredit) radarCredit.style.display = 'block';
+        clearInterval(radarTimer);
+        radarTimer = setInterval(async () => { // keep the picture current on a long ride
+          if (document.visibilityState !== 'visible') return;
+          const nx = await fetchRainViewerTileInfo();
+          if (!radarEnabled || !nx?.tileUrl || nx.tileUrl === radarTileUrl) return;
+          radarTileUrl = nx.tileUrl;
+          ensureRadarLayer();
+          if (radarBtn && nx.frameTime) radarBtn.textContent = `🌧️ ${fmtTime(nx.frameTime)}`;
+        }, 300000);
+        await ensureInit();
+        ensureRadarLayer();
+        const tLbl = info.frameTime ? fmtTime(info.frameTime) : 'Live';
+        if (btnEl) { btnEl.classList.add('on'); btnEl.textContent = `🌧️ ${tLbl}`; }
+        pushToast(`Live rain radar active (${tLbl})`);
+        return true;
+      },
+      isRadarOn() { return radarEnabled; },
       resize() { if (map) map.resize(); else drawFallbackCanvas(); }
     };
   }
 
   const liveMapCtrl = createMapController('live-map', 'live-map-fallback', 'btn-live-recenter', true);
   const detailMapCtrl = createMapController('detail-map', 'detail-map-fallback', 'btn-detail-fit', false);
+  window.addEventListener('online', () => { mapLibreFailedMs = 0; liveMapCtrl.retry(); detailMapCtrl.retry(); });
+  document.getElementById('btn-live-radar').onclick = (e) => liveMapCtrl.toggleRadar(e.currentTarget);
+  document.getElementById('btn-detail-radar').onclick = (e) => detailMapCtrl.toggleRadar(e.currentTarget);
 
   // =========================================================================
   // 5. THEME + NAVIGATION + ANDROID HARDWARE BACK BUTTON (HISTORY API)
   // =========================================================================
-  let lastKnownCoords = { lat: 11.0168, lon: 76.9558 };
+  let lastKnownCoords = { lat: 11.0168, lon: 76.9558 }; // default only for sunrise/sunset; never sent in an SOS
+  let lastRealFix = null; // { lat, lon, ts, acc }: a location this phone really measured
+  try { const v = JSON.parse(localStorage.getItem('drifters-last-fix') || 'null'); if (v && Number.isFinite(v.lat) && Number.isFinite(v.lon) && v.ts) lastRealFix = v; } catch {}
+  let lastRealFixSavedMs = 0;
+  function rememberRealFix(lat, lon, ts, acc) {
+    if (acc != null && acc > 500) return;
+    lastKnownCoords = { lat, lon };
+    lastRealFix = { lat, lon, ts, acc: acc ?? null };
+    if (Date.now() - lastRealFixSavedMs > 60000) {
+      lastRealFixSavedMs = Date.now();
+      try { localStorage.setItem('drifters-last-fix', JSON.stringify(lastRealFix)); } catch {}
+    }
+  }
 
   function applyTheme(dark) {
     document.documentElement.setAttribute('data-theme', dark ? 'dark' : 'light');
@@ -4520,7 +5419,7 @@
         pos => {
           homeGpsStatus.acc = pos.coords.accuracy;
           homeGpsStatus.ts = pos.timestamp || Date.now();
-          lastKnownCoords = { lat: pos.coords.latitude, lon: pos.coords.longitude };
+          rememberRealFix(pos.coords.latitude, pos.coords.longitude, pos.timestamp || Date.now(), pos.coords.accuracy);
           applyAutoSolarThemeIfEnabled();
           renderHomeGpsBadge();
         },
@@ -4581,10 +5480,11 @@
     document.getElementById('screen-' + name).classList.add('active');
     const hideNav = (name === 'active' || name === 'detail');
     document.getElementById('bottom-nav').classList.toggle('hidden', hideNav);
-    const navIdx = ['home', 'trips', 'garage'].indexOf(name);
+    const navIdx = ['home', 'trips', 'stats', 'garage'].indexOf(name);
     if (navIdx >= 0 && mainNavBar) mainNavBar.setIndex(navIdx);
     if (name === 'home') renderHome();
     if (name === 'trips') renderTripsHistory();
+    if (name === 'stats') renderStatsDashboard();
     if (name === 'garage') renderGarage();
   }
 
@@ -4597,7 +5497,7 @@
     }
     if (activeScreen === 'detail') {
       showScreen(detailOriginScreen, false);
-    } else if (activeScreen === 'trips' || activeScreen === 'garage') {
+    } else if (activeScreen === 'trips' || activeScreen === 'stats' || activeScreen === 'garage') {
       showScreen('home', false);
     } else if (activeScreen === 'active') {
       // Prevent accidental exit during active ride
@@ -4608,9 +5508,9 @@
 
   mainNavBar = createGlidingPillBar(
     document.getElementById('main-nav-bar'),
-    ['Home', 'Trips', 'Garage'],
+    ['Home', 'Trips', 'Stats', 'Garage'],
     0,
-    idx => showScreen(['home', 'trips', 'garage'][idx])
+    idx => showScreen(['home', 'trips', 'stats', 'garage'][idx])
   );
 
   // =========================================================================
@@ -4650,7 +5550,7 @@
     await DB.clearCheckpoint(); pendingCheckpoint = null; renderResumeBanner(); pushToast('Discarded interrupted trip');
   };
   document.getElementById('btn-resume-ckpt').onclick = () => { if (pendingCheckpoint) startSession(Boolean(pendingCheckpoint.isSimMode), pendingCheckpoint); };
-  document.getElementById('btn-save-ckpt').onclick = async () => {
+  async function savePendingCheckpoint() {
     if (!pendingCheckpoint) return;
     await absorbRecoveredIntoCheckpoint();
     const ck = pendingCheckpoint;
@@ -4662,7 +5562,8 @@
       isDemo: Boolean(ck.isSimMode), breakSec: ck.breakSec
     });
     await DB.clearCheckpoint(); pendingCheckpoint = null; renderResumeBanner();
-  };
+  }
+  document.getElementById('btn-save-ckpt').onclick = () => savePendingCheckpoint().catch(() => pushToast('Could not save — storage may be full. The ride is still kept here'));
 
   // Home-screen widget (native only): lifetime totals + last ride
   function pushNativeWidget() {
@@ -4833,15 +5734,21 @@
       if (dt < 10000 && dist < 8 && (fix.dopplerSpeedMs == null || fix.dopplerSpeedMs * 3.6 < 5)) return false;
     }
     activeSession.lastFixReceivedMs = Date.now();
-    lastKnownCoords = { lat: fix.lat, lon: fix.lon };
+    activeSession.lastFixAcc = fix.acc;
+    if (fix.acc <= Math.max(appState.settings.accGateM, 25)) activeSession.lastGoodFixMs = Date.now();
+    if (!activeSession.isSimMode) rememberRealFix(fix.lat, fix.lon, fix.ts, fix.acc);
     activeSession.rawFixes.push(fix);
-    if (activeSession.rawFixes.length === 1 && !activeSession.weatherStart) {
+    if (activeSession.rawFixes.length === 1 && !activeSession.weatherStart && !activeSession.isSimMode && onlineAllowed(true)) {
       fetchOpenMeteoWeather(fix.lat, fix.lon).then(w => { if (w && activeSession) activeSession.weatherStart = w; }).catch(() => {});
     }
     return true;
   }
 
   function afterNewFixes(lastFix) {
+    if (!activeSession.isSimMode && appState.settings.crashDetect && !NativeBridge.has('syncRideSettings')) {
+      onCrashVerdict(crashGuard.onSpeed(Date.now(), lastFix.dopplerSpeedMs != null ? lastFix.dopplerSpeedMs * 3.6 : NaN));
+      if (!activeSession) return;
+    }
     const d = deriveActiveSnapshot();
     const targetKmh = isImp() ? 96.56 : 60;
     updateSprintTimerState(activeSession.sprint, d.speedKmh, lastFix.ts, targetKmh);
@@ -4849,6 +5756,12 @@
       activeSession.potholeCount = (activeSession.potholeCount || 0) + 1;
     }
     activeSession.lastKnownState = d.state;
+    if (activeSession.quietCatchUp) {
+      activeSession.lastEventCount = d.events.length;
+      activeSession.lastMilestoneIdx = Math.floor(toDisplayDist(d.totalDistanceM) / 10);
+      const fm = appState.settings.fatigueMins || 0;
+      if (fm > 0 && d.currentStintTimeMs >= fm * 60000) activeSession.fatigueAlertedStint = d.stints.length;
+    }
     if (d.events.length > activeSession.lastEventCount) {
       wakeFromDim();
       for (let i = activeSession.lastEventCount; i < d.events.length; i++) {
@@ -4906,9 +5819,22 @@
   };
   // Points recorded by the APK while no ride was open on this page (app killed mid-ride, page reloaded):
   // kept here until you Resume / Save the interrupted ride, dropped if you Discard it.
-  let stashedNativeFixes = [];
+  let stashedNativeFixes = [], stashedNativeEvents = [];
+  // Break / Resume taps recorded by the service while the page wasn't listening
+  function splitNativeEvents(list) {
+    const ev = list.filter(x => x && (x.event === 'MANUAL_BREAK' || x.event === 'MANUAL_RESUME') && Number.isFinite(Number(x.ts)))
+      .map(x => ({ ts: Number(x.ts), type: x.event, ...(x.event === 'MANUAL_BREAK' ? { tag: x.tag || 'Break' } : {}) }));
+    return { events: ev, fixes: list.map(normalizeNativeFix).filter(Boolean).sort((a, b) => a.ts - b.ts) };
+  }
+  function mergeNativeEvents(target, events) {
+    const have = new Set(target.map(e => e.type + e.ts));
+    for (const e of events) if (!have.has(e.type + e.ts)) target.push(e);
+    target.sort((a, b) => a.ts - b.ts);
+  }
   function takeStashedAndPendingFixes() {
-    const list = stashedNativeFixes.concat(NativeBridge.flushPendingFixes().map(normalizeNativeFix).filter(Boolean));
+    const got = splitNativeEvents(NativeBridge.flushPendingFixes());
+    const list = stashedNativeFixes.concat(got.fixes);
+    stashedNativeEvents = stashedNativeEvents.concat(got.events);
     stashedNativeFixes = [];
     return list.sort((a, b) => a.ts - b.ts);
   }
@@ -4920,17 +5846,22 @@
   }
 
   function receiveNativeBatch(listOrJson) {
-    let list;
-    try { list = (parseNative(listOrJson) || []).map(normalizeNativeFix).filter(Boolean).sort((a, b) => a.ts - b.ts); } catch { return; }
-    if (!list.length) return;
+    let got;
+    try { got = splitNativeEvents(parseNative(listOrJson) || []); } catch { return; }
+    const { events, fixes: list } = got;
+    if (!list.length && !events.length) return;
     if (activeSession) {
-      const before = activeSession.rawFixes.length;
+      const s = activeSession, before = s.rawFixes.length;
+      if (events.length) { mergeNativeEvents(s.manualEvents, events); s.engine = null; }
+      s.quietCatchUp = NativeBridge.has('syncRideSettings'); // the service already announced these out loud
       ingestLiveFixes(list);
-      const n = activeSession.rawFixes.length - before;
-      if (n > 0) saveActiveCheckpoint(); // they now live only in this page: save before anything else happens
+      if (activeSession) activeSession.quietCatchUp = false;
+      const n = s.rawFixes.length - before;
+      if (n > 0 || events.length) saveActiveCheckpoint(); // they now live only in this page: save before anything else happens
       if (n > 20) pushToast(`Synced ${n} GPS points recorded with the screen off`);
     } else {
       stashedNativeFixes = stashedNativeFixes.concat(list).slice(-20000);
+      stashedNativeEvents = stashedNativeEvents.concat(events);
       absorbRecoveredIntoCheckpoint();
     }
   }
@@ -4947,6 +5878,8 @@
       const ck = pendingCheckpoint;
       ck.rawFixes = ck.rawFixes || [];
       const added = mergeRecoveredFixes(ck.rawFixes, recovered);
+      const taps = stashedNativeEvents.filter(e => e.ts >= ck.startMs); stashedNativeEvents = [];
+      if (taps.length) mergeNativeEvents(ck.manualEvents = ck.manualEvents || [], taps);
       if (!added) return;
       ck.lastSavedMs = Math.max(ck.lastSavedMs || 0, ck.rawFixes[ck.rawFixes.length - 1].ts);
       try { await DB.putCheckpoint(ck); } catch {}
@@ -4975,7 +5908,8 @@
 
   window.DriftersOnNativeCrashImpact = (accelG) => {
     if (!activeSession || !appState.settings.crashDetect) return;
-    triggerSosCountdown(`Crash Impact (${Number(accelG || 3).toFixed(1)}G) Detected`);
+    // Older app versions report every knock: judge it like the browser version does
+    onCrashVerdict(crashGuard.onAccel(Date.now(), Math.max(28, Number(accelG || 3) * 9.81)));
   };
 
   // Starts a live ride the same way the Start button does (location notice first, if not seen yet)
@@ -5023,6 +5957,34 @@
         renderHome();
       }
       startLiveFromNative();
+    } else if (actionName === 'LOCATION_DENIED') {
+      abandonStartForLocation('Location permission denied — allow Precise location to track rides');
+    } else if (actionName === 'LOCATION_APPROXIMATE') {
+      abandonStartForLocation('Only approximate location is allowed. Turn on "Use precise location" for Drifters, then start again');
+    } else if (actionName === 'SOS_RESULT') {
+      let r = {}; try { r = JSON.parse(payload || '{}'); } catch {}
+      const text = r.status === 'CANCELLED' ? 'Crash alert cancelled — glad you are OK'
+        : r.status === 'TEST_DONE' ? `Test finished. In a real crash the SMS would go to ${r.names || 'nobody yet — add a contact'}`
+        : r.status === 'SENT' ? `🆘 SOS SMS sent to ${r.names}`
+        : r.status === 'RETRYING' ? '🆘 No signal: SOS SMS will be retried every 30 s'
+        : `🆘 SOS SMS could not be sent (${r.message || 'no permission'})`;
+      pushToast(text, null, null, 9000);
+    } else if (actionName === 'PAGE_UPDATE_STATUS') {
+      let st = {}; try { st = JSON.parse(payload || '{}'); } catch {}
+      renderPageVersion(false); // refresh "last checked" without hiding this check's result
+      const res = document.getElementById('page-update-result');
+      if (res) res.textContent = describePageUpdate(st);
+      if (st.manual && st.status !== 'READY') pushToast(describePageUpdate(st), null, null, 6000);
+    } else if (actionName === 'PAGE_UPDATE_READY') {
+      let st = {}; try { st = JSON.parse(payload || '{}'); } catch {}
+      pageUpdateReadyBuild = st.build || 1;
+      renderPageVersion(false);
+      offerPageRestart();
+    } else if (actionName === 'PAGE_UPDATE_APPLIED') {
+      let info = {}; try { info = JSON.parse(payload || '{}'); } catch {}
+      pushToast(`✨ Drifters updated to ${fmtPageBuild(info.build)}`, null, null, 5000);
+    } else if (actionName === 'PAGE_ROLLED_BACK') {
+      pushToast('⚠️ The new version failed to start — the previous version was restored', null, null, 8000);
     } else if (actionName === 'PERMISSIONS_UPDATED') {
       if (activeScreen === 'garage') renderNativePanel();
       probeHomeGps();
@@ -5057,18 +6019,54 @@
       state: d.state, distanceM: Math.round(d.totalDistanceM), movingMs: Math.round(d.movingTimeMs),
       // keys read by the Drifters APK's DriftersRideService
       vehicle: activeSession.vehicle?.name || 'Drifters', speedText: fmtSpd(d.speedKmh, 0),
-      distText: fmtDist(d.totalDistanceM, 2), movingText: fmtClock(d.movingTimeMs)
+      distText: fmtDist(d.totalDistanceM, 2), movingText: fmtClock(d.movingTimeMs),
+      // starting point for the service's own live figures when the screen goes off
+      stintMs: Math.round(d.currentStintTimeMs || 0), milestone: activeSession.lastMilestoneIdx || 0,
+      fatigueDone: activeSession.fatigueAlertedStint === d.stints.length, lastFixTs: activeSession.rawFixes[activeSession.rawFixes.length - 1]?.ts || 0
     });
+  }
+
+  // Applies background results (place name, elevation, road type, weather) to the CURRENT copy of a ride.
+  // Does nothing if the ride was deleted in the meantime.
+  async function patchTrip(tripId, patch) {
+    const live = appState.trips.find(t => t.id === tripId);
+    if (!live) return null;
+    Object.assign(live, patch);
+    await DB.putTripSummary(live);
+    return live;
+  }
+
+  function checkpointOf(s) {
+    return {
+      vehicleId: s.vehicle.id, vehicleName: s.vehicle.name, vehicleType: s.vehicle.type,
+      startMs: s.startMs, breakSec: s.breakSec, isSimMode: s.isSimMode,
+      rawFixes: s.rawFixes, manualEvents: s.manualEvents, lastSavedMs: Date.now()
+    };
+  }
+
+  // Location was refused. Recorded points are never thrown away: a resumed ride goes back to the
+  // "interrupted ride" banner exactly as it was.
+  function abandonStartForLocation(msg) {
+    if (activeSession && !activeSession.isSimMode) {
+      const s = activeSession;
+      stopTimersOnly();
+      activeSession = null;
+      if (s.rawFixes.length) {
+        pendingCheckpoint = { ...checkpointOf(s), lastSavedMs: s.rawFixes[s.rawFixes.length - 1].ts };
+        DB.putCheckpoint(pendingCheckpoint).catch(() => {});
+      } else {
+        DB.clearCheckpoint().catch(() => {});
+      }
+      showScreen('home');
+      renderResumeBanner();
+    }
+    pushToast(msg, null, null, 8000);
   }
 
   async function saveActiveCheckpoint() {
     if (!activeSession || !activeSession.rawFixes.length) return;
     try {
-      await DB.putCheckpoint({
-        vehicleId: activeSession.vehicle.id, vehicleName: activeSession.vehicle.name, vehicleType: activeSession.vehicle.type,
-        startMs: activeSession.startMs, breakSec: activeSession.breakSec, isSimMode: activeSession.isSimMode,
-        rawFixes: activeSession.rawFixes, manualEvents: activeSession.manualEvents, lastSavedMs: Date.now()
-      });
+      await DB.putCheckpoint(checkpointOf(activeSession));
     } catch {}
   }
 
@@ -5169,6 +6167,14 @@
     e.currentTarget.textContent = simFast ? '20× Sim' : '5× Sim';
   };
 
+  // Starting a new ride must never overwrite an interrupted one: that ride is saved to Trips first
+  function beginLiveRide() {
+    if (!pendingCheckpoint) { startSession(false); return; }
+    savePendingCheckpoint()
+      .then(() => { startSession(false); pushToast('Your interrupted ride was saved to Trips'); })
+      .catch(() => pushToast('Could not save the interrupted ride — resume or discard it first'));
+  }
+
   function startSession(sim, resumeCkpt = null) {
     const vehicle = resumeCkpt
       ? (appState.vehicles.find(v => v.id === resumeCkpt.vehicleId) || appState.vehicles[0])
@@ -5180,7 +6186,7 @@
       breakSec: resumeCkpt ? resumeCkpt.breakSec : (vehicle?.breakSec || appState.settings.breakThresholdSec),
       rawFixes: resumeCkpt ? [...resumeCkpt.rawFixes] : [],
       manualEvents: resumeCkpt ? [...(resumeCkpt.manualEvents || [])] : [],
-      isSimMode: sim, lastEventCount: 0, lastKnownState: 'WAITING_FOR_MOVE', lastFixReceivedMs: Date.now(), lastMilestoneIdx: 0, lastOverspeedMs: 0, fatigueAlertedStint: -1, potholeCount: 0, leanZeroOffset: 0, liveLeanDeg: 0, maxLeanDeg: 0, sprint: { armed: true, startMs: null, bestSec: null, lastSec: null }, weatherStart: null
+      isSimMode: sim, lastEventCount: 0, lastKnownState: 'WAITING_FOR_MOVE', lastFixReceivedMs: Date.now(), openedMs: Date.now(), lastMilestoneIdx: 0, lastOverspeedMs: 0, fatigueAlertedStint: -1, potholeCount: 0, leanZeroOffset: 0, liveLeanDeg: 0, maxLeanDeg: 0, sprint: { armed: true, startMs: null, bestSec: null, lastSec: null }, weatherStart: null
     };
     pendingCheckpoint = null;
     renderResumeBanner();
@@ -5189,9 +6195,13 @@
       const recovered = takeStashedAndPendingFixes();
       if (resumeCkpt) {
         const added = mergeRecoveredFixes(activeSession.rawFixes, recovered);
+        mergeNativeEvents(activeSession.manualEvents, stashedNativeEvents.filter(e => e.ts >= activeSession.startMs));
         if (added > 20) pushToast(`Added ${added} GPS points recorded while the app was closed`);
         lastNativeNotifyMs = 0;
       }
+      stashedNativeEvents = [];
+      crashGuard = createCrashGuard();
+      syncRideSettings();
     }
 
     document.getElementById('btn-sim-speed').style.display = sim ? 'inline-block' : 'none';
@@ -5262,8 +6272,7 @@
           err => {
             const now = Date.now();
             if (err.code === 1) {
-              pushToast('Location permission denied — returning to Home');
-              stopTimersOnly(); DB.clearCheckpoint(); activeSession = null; showScreen('home');
+              abandonStartForLocation('Location permission denied — returning to Home');
             } else if (now - lastGpsErrorToastMs > 45000) {
               lastGpsErrorToastMs = now;
               pushToast('Waiting for GPS fix (' + err.message + ')');
@@ -5313,7 +6322,13 @@
     const staleText = document.getElementById('gps-stale-text');
     const fixAgeS = activeSession ? Math.max(0, Math.floor((Date.now() - activeSession.lastFixReceivedMs) / 1000)) : 0;
     const isStale = Boolean(activeSession && !activeSession.isSimMode && fixAgeS >= 20);
-    staleBanner.classList.toggle('show', isStale);
+    // Fixes arrive but none is accurate enough to use (approximate-location permission, deep indoors)
+    const sinceGoodS = activeSession ? Math.floor((Date.now() - (activeSession.lastGoodFixMs || activeSession.openedMs || Date.now())) / 1000) : 0;
+    const isWeak = Boolean(activeSession && !activeSession.isSimMode && !isStale && activeSession.rawFixes.length && sinceGoodS >= 15);
+    if (isWeak) staleText.textContent = activeSession.lastFixAcc > 200
+      ? `GPS is only accurate to ±${Math.round(activeSession.lastFixAcc)} m, so nothing is counted. In Android Settings > Apps > Drifters > Location, turn on "Use precise location"`
+      : `Weak GPS (±${Math.round(activeSession.lastFixAcc)} m) — waiting for a better signal`;
+    staleBanner.classList.toggle('show', isStale || isWeak);
     if (isStale) staleText.textContent = `No GPS signal for ${fixAgeS}s — tracking paused until signal returns`;
 
     if (snap.state === 'ON_BREAK') {
@@ -5423,7 +6438,8 @@
       isFavorite: false, isSample: false, isDemo: Boolean(isDemo),
       configUsed: { breakThresholdMs: cfg.breakThresholdMs, autoResumeKmh: cfg.autoResumeKmh, accGateM: cfg.accGateM },
       metrics: { ...metricsOnly, best0to60Sec, maxLeanDeg: Math.round(maxLeanDeg || 0) }, estFuelL, estFuelCost,
-      potholeCount: potholeCount || 0, weatherStart: weatherStart || null, expenses: [], groupRiders: 1, isBusiness: false
+      potholeCount: potholeCount || 0, weatherStart: weatherStart || null, expenses: [], groupRiders: 1, isBusiness: false,
+      roadBreakdown: GeoMath.computeRoadBreakdown(derived.points, cfg.geoidOffsetM)
     };
 
     await DB.putTripSummary(summary);
@@ -5431,10 +6447,16 @@
     appState.trips.unshift(summary);
     if (!isDemo && vehicle && distKm > 0) { vehicle.odometerKm += distKm; await saveMeta(); } else { syncNativeState(); }
     pushToast(isDemo ? 'Demo ride saved (excluded from Lifetime Records)' : 'Trip saved to Drifters');
+    setTimeout(offerPageRestart, 1500);
     openTripDetail(summary.id, 'trips');
     // Non-blocking reverse-geocode Start -> End when online (offline keeps date title cleanly)
     if (!isDemo) {
-      autoNameTripFromCoords(summary, rawFixes).catch(() => {});
+      const id = summary.id;
+      (async () => {
+        if (onlineAllowed(true)) await autoNameTripFromCoords(summary, rawFixes).catch(() => {});
+        if (await fetchAndApplyDemElevation(summary, rawFixes, true).catch(() => null)) refreshOpenedTripTerrain(id);
+        if (await fetchOsmRoadEnrichment(summary, rawFixes, true).catch(() => null)) refreshOpenedTripTerrain(id);
+      })();
     }
   }
 
@@ -5443,12 +6465,23 @@
     stopTimersOnly();
     const endMs = sessionNowMs();
     const sess = activeSession; activeSession = null;
-    await DB.clearCheckpoint();
-    await finalizeAndSaveTrip({
+    // The safety copy is deleted only AFTER the ride is saved. If saving fails (storage full), the
+    // ride stays available as an interrupted ride instead of being lost.
+    const safety = checkpointOf(sess);
+    if (safety.rawFixes.length) await DB.putCheckpoint(safety).catch(() => {});
+    try {
+      await finalizeAndSaveTrip({
       vehicle: sess.vehicle, startMs: sess.startMs, endMs,
       rawFixes: sess.rawFixes, manualEvents: sess.manualEvents, isDemo: sess.isSimMode, breakSec: sess.breakSec,
       potholeCount: sess.potholeCount || 0, maxLeanDeg: sess.maxLeanDeg || 0, best0to60Sec: sess.sprint?.bestSec ?? null, weatherStart: sess.weatherStart || null
-    });
+      });
+      await DB.clearCheckpoint();
+    } catch (err) {
+      pendingCheckpoint = safety;
+      showScreen('home');
+      renderResumeBanner();
+      pushToast('Could not save the ride (' + (err.message || 'storage error') + '). It is kept on Home — free up space and tap Save Now', null, null, 12000);
+    }
   }
 
 
@@ -5522,7 +6555,7 @@
       appState.settings.seenLocationDisclosure = true;
       saveMeta();
     }
-    if (startAfterDisclosure) { startAfterDisclosure = false; startSession(false); }
+    if (startAfterDisclosure) { startAfterDisclosure = false; beginLiveRide(); }
   };
   document.getElementById('modal-oem-notnow').onclick = () => { startAfterDisclosure = false; closeOemGuide(); };
 
@@ -5535,7 +6568,7 @@
       document.getElementById('modal-oem-guide').classList.add('open');
       return;
     }
-    startSession(false);
+    beginLiveRide();
   };
   document.getElementById('btn-start-sim').onclick = () => startSession(true);
   attachHoldToConfirm(document.getElementById('btn-hold-end'), 1200, 'FINISHING...', finishActiveTrip);
@@ -5749,17 +6782,19 @@
     const row = document.querySelector(`.collapse-wrap[data-tid="${tripId}"]`);
     if (row) row.classList.add('collapsing');
 
+    const backupJournal = ptRec?.journal ? JSON.parse(JSON.stringify(ptRec.journal)) : null;
     const performDelete = async () => {
+      // out of the list first, so a background job finishing right now can't save it again
+      appState.trips = appState.trips.filter(t => t.id !== tripId);
       await DB.deleteTripSummary(tripId);
       await DB.deleteTripPoints(tripId);
-      appState.trips = appState.trips.filter(t => t.id !== tripId);
       if (activeScreen === 'detail' && openedTripId === tripId) showScreen(detailOriginScreen);
       else if (activeScreen === 'trips') renderTripsHistory();
       else if (activeScreen === 'home') renderHome();
 
       pushToast(`Deleted "${backupSummary.title}"`, 'UNDO', async () => {
         await DB.putTripSummary(backupSummary);
-        await DB.putTripPoints(backupSummary.id, backupRaw, backupEvs);
+        await DB.putTripPoints(backupSummary.id, backupRaw, backupEvs, backupJournal);
         appState.trips.push(backupSummary);
         appState.trips.sort((a, b) => b.startMs - a.startMs);
         pushToast(`Restored "${backupSummary.title}"`);
@@ -5848,6 +6883,32 @@
   document.getElementById('menu-delete-trip').onclick = () => { detailMoreMenu.classList.remove('open'); if (openedTripId) deleteTripWithUndo(openedTripId); };
   document.getElementById('btn-detail-delete').onclick = () => { if (openedTripId) deleteTripWithUndo(openedTripId); };
 
+  function renderDetailKpis(trip, derived) {
+    const m = derived;
+    const demS = trip.demStats;
+    const elevStr = demS
+      ? `+${demS.gainM.toFixed(0)}m / -${demS.lossM.toFixed(0)}m (DEM)`
+      : (m.elevation.minAltM == null ? 'No altitude data' : `+${m.elevation.gainM.toFixed(0)}m / -${m.elevation.lossM.toFixed(0)}m`);
+    const kpis = [
+      ['Total Distance', fmtDist(m.totalDistanceM, 2), 'var(--accent)'],
+      ['Moving Time', fmtDurShort(m.movingTimeMs), 'var(--riding)'],
+      [`Break Time (${m.breakCount})`, fmtDurShort(m.breakTimeMs), 'var(--break)'],
+      ['Traffic / Idle', fmtDurShort(m.idleTimeMs), 'var(--idle)'],
+      ['Avg Moving / Overall', `${toDisplaySpd(m.avgMovingSpeedKmh).toFixed(1)} / ${toDisplaySpd(m.overallAvgSpeedKmh).toFixed(1)} ${spdUnit()}`, 'var(--text)'],
+      ['Max / P80 Cruise', `${toDisplaySpd(m.maxSpeedKmh).toFixed(0)} / ${toDisplaySpd(m.cruisingSpeedP80Kmh).toFixed(0)} ${spdUnit()}`, 'var(--danger)'],
+      ['Best Non-Stop Dist', fmtDist(m.bestNonStopDistanceM, 2), 'var(--accent)'],
+      ['Longest Non-Stop', fmtDurShort(m.bestNonStopTimeMs), 'var(--accent)'],
+      ['Elevation + / -', elevStr, 'var(--break)'],
+      ['Est. Fuel & Cost', `${(trip.estFuelL || 0).toFixed(2)} L • ${fmtMoney(trip.estFuelCost)}`, 'var(--riding)']
+    ];
+    document.getElementById('detail-kpi-grid').innerHTML = kpis.map(([l, v, c]) => `
+      <div class="card" style="padding:13px;">
+        <div class="label">${escHtml(l)}</div>
+        <div style="font-size:15.5px; font-weight:900; color:${c}; margin-top:4px;">${escHtml(v)}</div>
+      </div>
+    `).join('');
+  }
+
   async function openTripDetail(tripId, origin = null) {
     if (origin) detailOriginScreen = origin;
     openedTripId = tripId;
@@ -5876,6 +6937,10 @@
       geoidOffsetM: appState.settings.useSouthIndiaGeoid ? -85 : 0
     };
     const derived = GeoMath.deriveTripFromRawFixes(rawFixes, manualEvents, cfg, trip.endMs, true);
+    if (rawFixes.some(f => f.demAlt != null)) {
+      const demByTs = new Map(rawFixes.filter(f => f.demAlt != null).map(f => [f.ts, f.demAlt]));
+      derived.points.forEach(p => { if (demByTs.has(p.ts)) p.demAlt = demByTs.get(p.ts); });
+    }
     const journal = ptRec?.journal && typeof ptRec.journal === 'object' ? { note: ptRec.journal.note || '', photos: Array.isArray(ptRec.journal.photos) ? ptRec.journal.photos : [] } : { note: '', photos: [] };
     openedTripRaw = { rawFixes, manualEvents, derived, journal };
     highlightedStintIdx = null;
@@ -5889,27 +6954,7 @@
       pushToast(trip.isFavorite ? 'Added to Favorites' : 'Removed from Favorites');
     };
 
-    const m = derived;
-    const elevStr = m.elevation.minAltM == null ? 'No altitude data' : `+${m.elevation.gainM.toFixed(0)}m / -${m.elevation.lossM.toFixed(0)}m`;
-    const kpis = [
-      ['Total Distance', fmtDist(m.totalDistanceM, 2), 'var(--accent)'],
-      ['Moving Time', fmtDurShort(m.movingTimeMs), 'var(--riding)'],
-      [`Break Time (${m.breakCount})`, fmtDurShort(m.breakTimeMs), 'var(--break)'],
-      ['Traffic / Idle', fmtDurShort(m.idleTimeMs), 'var(--idle)'],
-      ['Avg Moving / Overall', `${toDisplaySpd(m.avgMovingSpeedKmh).toFixed(1)} / ${toDisplaySpd(m.overallAvgSpeedKmh).toFixed(1)} ${spdUnit()}`, 'var(--text)'],
-      ['Max / P80 Cruise', `${toDisplaySpd(m.maxSpeedKmh).toFixed(0)} / ${toDisplaySpd(m.cruisingSpeedP80Kmh).toFixed(0)} ${spdUnit()}`, 'var(--danger)'],
-      ['Best Non-Stop Dist', fmtDist(m.bestNonStopDistanceM, 2), 'var(--accent)'],
-      ['Longest Non-Stop', fmtDurShort(m.bestNonStopTimeMs), 'var(--accent)'],
-      ['Elevation + / -', elevStr, 'var(--break)'],
-      ['Est. Fuel & Cost', `${(trip.estFuelL || 0).toFixed(2)} L • ${fmtMoney(trip.estFuelCost)}`, 'var(--riding)']
-    ];
-    document.getElementById('detail-kpi-grid').innerHTML = kpis.map(([l, v, c]) => `
-      <div class="card" style="padding:13px;">
-        <div class="label">${escHtml(l)}</div>
-        <div style="font-size:15.5px; font-weight:900; color:${c}; margin-top:4px;">${escHtml(v)}</div>
-      </div>
-    `).join('');
-
+    renderDetailKpis(trip, derived);
     renderDetailCorridorCard(trip);
     renderDetailGhatWeatherCard(trip, derived);
     renderDetailExpensesCard(trip);
@@ -5936,11 +6981,21 @@
     const { points, ...metricsOnly } = derived;
     const veh = appState.vehicles.find(v => v.id === trip.vehicleId);
     const distKm = metricsOnly.totalDistanceM / 1000;
+    const oldM = trip.metrics || {};
+    const oldKm = (oldM.totalDistanceM || 0) / 1000;
     trip.endMs = derived.effectiveEndMs;
     trip.configUsed = { breakThresholdMs: cfg.breakThresholdMs, autoResumeKmh: cfg.autoResumeKmh, accGateM: cfg.accGateM };
-    trip.metrics = metricsOnly;
-    trip.estFuelL = distKm / (veh?.mileageKmpl || 38);
-    trip.estFuelCost = trip.estFuelL * (veh?.fuelPrice || 102);
+    // 0-60 time and lean angle come from the live ride, not from the points: keep them
+    trip.metrics = { ...metricsOnly, best0to60Sec: oldM.best0to60Sec ?? null, maxLeanDeg: oldM.maxLeanDeg || 0 };
+    if (oldKm > 0.02 && trip.estFuelL > 0) {
+      // scale the original estimate, so an old ride keeps the mileage and fuel price of its day
+      const k = distKm / oldKm;
+      trip.estFuelL *= k; trip.estFuelCost = (trip.estFuelCost || 0) * k;
+    } else {
+      trip.estFuelL = distKm / (veh?.mileageKmpl || 38);
+      trip.estFuelCost = trip.estFuelL * (veh?.fuelPrice || 102);
+    }
+    applyTerrainToTrip(trip, newRawFixes, derived.points, cfg.geoidOffsetM);
 
     await DB.putTripSummary(trip);
     await DB.putTripPoints(trip.id, newRawFixes, newManualEvents, openedTripRaw?.journal || { note: '', photos: [] });
@@ -5991,12 +7046,37 @@
     const spr = trip.metrics?.best0to60Sec;
     const lean = trip.metrics?.maxLeanDeg;
 
+    // DEM elevation & Road Gradient %
+    const dem = trip.demStats;
+    const rawAlts = derived.points.map(p => p.demAlt != null ? p.demAlt : (p.alt != null ? p.alt + geoid : null));
+    const localGrade = dem || GeoMath.computeDemAndGrade(derived.points, rawAlts, true);
+    const maxGradeStr = localGrade.maxGradePct > 0.4
+      ? `${localGrade.maxGradePct.toFixed(1)}%${dem ? ' (DEM)' : ''}`
+      : 'Flat';
+
+    // Highway vs. Ghat vs. City Road Breakdown
+    const rb = trip.roadBreakdown || GeoMath.computeRoadBreakdown(derived.points, geoid);
+    const hwyPct = Math.round(rb.highwayPct || 0);
+    const ghatPct = Math.round(rb.ghatPct || 0);
+    const cityPct = Math.max(0, 100 - hwyPct - ghatPct);
+    const refsHtml = (rb.refs && rb.refs.length)
+      ? `<div class="row" style="gap:5px; flex-wrap:wrap; margin-top:4px;">${rb.refs.map(r => `<span class="badge-pill-sm">${escHtml(r)}</span>`).join('')}</div>`
+      : '';
+
     card.innerHTML = `
-      <div class="row-between">
-        <div class="label" style="color:var(--accent);">⛰️ Ghat, Road &amp; Weather</div>
-        <button class="veh-edit-btn" id="btn-fetch-weather">${w ? '🔄 Refresh Weather' : '🌤 Fetch Weather'}</button>
+      <div class="row-between" style="flex-wrap:wrap; gap:6px;">
+        <div class="label" style="color:var(--accent);">⛰️ Terrain, DEM Grade &amp; Weather</div>
+        <div class="row" style="gap:6px;">
+          <button class="veh-edit-btn" id="btn-sync-dem">${dem ? '✓ DEM' : '⛰️ Sync DEM'}</button>
+          <button class="veh-edit-btn" id="btn-fetch-weather">${w ? '🔄 Weather' : '🌤 Weather'}</button>
+        </div>
       </div>
+
       <div class="grid-2" style="gap:8px;">
+        <div style="background:var(--canvas); padding:10px 12px; border-radius:14px; border:1px solid var(--card-border);">
+          <div class="label" style="font-size:10.5px;">Steepest Climb Grade</div>
+          <div style="font-size:16px; font-weight:900; color:var(--danger); margin-top:2px;">${escHtml(maxGradeStr)}</div>
+        </div>
         <div style="background:var(--canvas); padding:10px 12px; border-radius:14px; border:1px solid var(--card-border);">
           <div class="label" style="font-size:10.5px;">Hairpin Bends</div>
           <div style="font-size:16px; font-weight:900; color:var(--accent); margin-top:2px;">${ghat.hairpins} turns</div>
@@ -6006,34 +7086,71 @@
           <div style="font-size:16px; font-weight:900; color:var(--break); margin-top:2px;">${ghat.maxClimbMPerMin > 0 ? ghat.maxClimbMPerMin.toFixed(1) + ' m/min' : 'Flat'}</div>
         </div>
         <div style="background:var(--canvas); padding:10px 12px; border-radius:14px; border:1px solid var(--card-border);">
-          <div class="label" style="font-size:10.5px;">Road Quality</div>
-          <div style="font-size:15px; font-weight:900; color:${rq.rating === 'Rough' ? 'var(--danger)' : (rq.rating === 'Moderate' ? 'var(--idle)' : 'var(--riding)')}; margin-top:2px;">${rq.rating} (${rq.bumps} jolts)</div>
-        </div>
-        <div style="background:var(--canvas); padding:10px 12px; border-radius:14px; border:1px solid var(--card-border);">
           <div class="label" style="font-size:10.5px;">Weather</div>
           <div style="font-size:14.5px; font-weight:900; margin-top:2px;">${escHtml(wStr)}</div>
         </div>
       </div>
-      ${(spr != null || lean > 0) ? `
-        <div class="row-between" style="font-size:12.5px; padding-top:4px; border-top:1px solid var(--card-border);">
-          <span>⏱ Best 0–60: <strong>${spr != null ? spr.toFixed(1) + 's' : '--'}</strong></span>
-          <span>🏍️ Max Lean: <strong>${lean ? lean + '°' : '--'}</strong></span>
+
+      <!-- Highway vs. Ghat vs. City Road Breakdown -->
+      <div style="background:var(--canvas); padding:11px 12px; border-radius:14px; border:1px solid var(--card-border);">
+        <div class="row-between" style="margin-bottom:7px;">
+          <span class="label" style="font-size:10.5px;">🛣️ Road Mix (${rb.source === 'osm' ? 'with OSM road names' : 'from your ride'})</span>
+          <button class="text-btn" id="btn-match-osm-roads" style="padding:2px 6px; min-height:26px; font-size:11px;">${rb.source === 'osm' ? '🔄 Re-match OSM' : 'Match OSM'}</button>
         </div>
-      ` : ''}
+        <div class="stacked-bar">
+          <div class="stacked-seg" style="width:${hwyPct}%; background:var(--riding);"></div>
+          <div class="stacked-seg" style="width:${ghatPct}%; background:var(--accent);"></div>
+          <div class="stacked-seg" style="width:${cityPct}%; background:var(--break);"></div>
+        </div>
+        <div class="legend-row" style="margin-top:7px;">
+          <span><span class="legend-dot" style="background:var(--riding);"></span>Highway ${hwyPct}%</span>
+          <span><span class="legend-dot" style="background:var(--accent);"></span>Ghat ${ghatPct}%</span>
+          <span><span class="legend-dot" style="background:var(--break);"></span>City ${cityPct}%</span>
+        </div>
+        ${refsHtml}
+      </div>
+
+      <div class="row-between" style="font-size:12.5px; padding-top:2px;">
+        <span>Road Quality: <strong style="color:${rq.rating === 'Rough' ? 'var(--danger)' : (rq.rating === 'Moderate' ? 'var(--idle)' : 'var(--riding)')};">${rq.rating} (${rq.bumps} jolts)</strong></span>
+        ${(spr != null || lean > 0) ? `<span>${spr != null ? `⏱ ${spr.toFixed(1)}s` : ''} ${lean ? `• 🏍️ ${lean}°` : ''}</span>` : ''}
+      </div>
     `;
+
+    card.querySelector('#btn-sync-dem').onclick = async () => {
+      if (!openedTripRaw?.rawFixes?.length) return;
+      pushToast('Fetching elevation for the whole road...');
+      const res = await fetchAndApplyDemElevation(trip, openedTripRaw.rawFixes);
+      if (res) {
+        pushToast(`DEM synced: +${res.gainM.toFixed(0)}m climb • max ${res.maxGradePct.toFixed(1)}% grade`);
+        refreshOpenedTripTerrain(trip.id);
+      } else {
+        pushToast('Elevation: ' + onlineOffReason());
+      }
+    };
+
+    card.querySelector('#btn-match-osm-roads').onclick = async () => {
+      if (!openedTripRaw?.rawFixes?.length) return;
+      pushToast('Matching route against OpenStreetMap roads...');
+      const res = await fetchOsmRoadEnrichment(trip, openedTripRaw.rawFixes);
+      if (res) {
+        renderDetailGhatWeatherCard(trip, derived);
+        pushToast(`OSM roads matched${res.refs.length ? ` (${res.refs.join(', ')})` : ''}`);
+      } else {
+        pushToast('Road match: ' + onlineOffReason());
+      }
+    };
 
     card.querySelector('#btn-fetch-weather').onclick = async () => {
       const firstPt = openedTripRaw?.rawFixes?.[0];
       if (!firstPt) { pushToast('No GPS coordinates available'); return; }
       pushToast('Fetching weather from Open-Meteo...');
-      const fetched = await fetchOpenMeteoWeather(firstPt.lat, firstPt.lon);
+      const fetched = await fetchOpenMeteoWeather(firstPt.lat, firstPt.lon, trip.startMs);
       if (fetched) {
-        trip.weatherStart = fetched;
-        await DB.putTripSummary(trip);
+        await patchTrip(trip.id, { weatherStart: fetched });
         renderDetailGhatWeatherCard(trip, derived);
         pushToast(`Weather updated: ${fetched.label} ${fetched.tempC}°C`);
       } else {
-        pushToast('Weather unavailable (offline)');
+        pushToast('Weather: ' + onlineOffReason());
       }
     };
   }
@@ -6401,7 +7518,7 @@
 
     const isElev = detailChartMode === 1;
     const geoid = appState.settings.useSouthIndiaGeoid ? -85 : 0;
-    const validPts = derived.points.filter(p => !p.isSignalGap && (!isElev || (p.alt != null && Number.isFinite(p.alt))));
+    const validPts = derived.points.filter(p => !p.isSignalGap && (!isElev || (p.demAlt != null && Number.isFinite(p.demAlt)) || (p.alt != null && Number.isFinite(p.alt))));
     const svg = document.getElementById('detail-chart-svg');
     if (validPts.length < 2) {
       svg.innerHTML = `<text x="50%" y="55%" text-anchor="middle" fill="var(--muted)" font-size="12">${isElev ? 'No GPS altitude samples recorded' : 'Not enough data for chart'}</text>`;
@@ -6422,7 +7539,7 @@
     const winMinX = fullMinX + (fullSpan - winSpan) * chartPanFrac;
     const winMaxX = winMinX + winSpan;
 
-    const vals = validPts.map(p => isElev ? (p.alt + geoid) : toDisplaySpd(p.speedKmh));
+    const vals = validPts.map(p => isElev ? (p.demAlt != null ? p.demAlt : (p.alt + geoid)) : toDisplaySpd(p.speedKmh));
     const minV = Math.min(...vals), maxV = Math.max(minV + 1, Math.max(...vals));
     const W = 360, H = 150;
     const strokeCol = isElev ? 'var(--break)' : 'var(--accent)';
@@ -6486,7 +7603,7 @@
       bubble.style.transform = `rotate(${Math.max(-14, Math.min(14, vel * 0.75)).toFixed(1)}deg)`;
       bubble.classList.add('show'); hint.style.opacity = '0';
 
-      document.getElementById('chart-bubble-val').textContent = isElev ? `${(pt.alt + geoid).toFixed(0)} m elev` : fmtSpd(pt.speedKmh, 1);
+      document.getElementById('chart-bubble-val').textContent = isElev ? `${(pt.demAlt != null ? pt.demAlt : (pt.alt + geoid)).toFixed(0)} m ${pt.demAlt != null ? 'DEM' : 'elev'}` : fmtSpd(pt.speedKmh, 1);
       document.getElementById('chart-bubble-time').textContent = chartXAxis === 'distance' ? `${fmtDist(cumDist[bestIdx], 2)} • ${fmtTime(pt.ts)}` : fmtTime(pt.ts);
 
       const sl = document.getElementById('scrub-line'), sd = document.getElementById('scrub-dot');
@@ -6828,8 +7945,10 @@
   // =========================================================================
   let editingFuelId = null, editingVehicleId = null, newVehType = 'BIKE';
 
-  createGlidingPillBar(document.getElementById('garage-sub-tabs'), ['Garage & Fuel', 'Records', 'Settings'], 0, idx => {
-    [0, 1, 2].forEach(i => document.getElementById('garage-pane-' + i).style.display = i === idx ? 'flex' : 'none');
+  createGlidingPillBar(document.getElementById('garage-sub-tabs'), ['Garage & Fuel', 'Settings'], 0, idx => {
+    document.getElementById('garage-pane-0').style.display = idx === 0 ? 'flex' : 'none';
+    document.getElementById('garage-pane-1').style.display = 'none';
+    document.getElementById('garage-pane-2').style.display = idx === 1 ? 'flex' : 'none';
     renderGarage();
   });
 
@@ -7078,6 +8197,12 @@
     document.getElementById('set-economy-select').value = appState.settings.economyUnit || 'KMPL';
     document.getElementById('set-sos-name').value = appState.settings.emergencyName || '';
     document.getElementById('set-sos-phone').value = appState.settings.emergencyPhone || '';
+    [2, 3].forEach((n, i) => {
+      document.getElementById('set-sos-name-' + n).value = appState.settings.emergencyContacts?.[i]?.name || '';
+      document.getElementById('set-sos-phone-' + n).value = appState.settings.emergencyContacts?.[i]?.phone || '';
+    });
+    document.getElementById('set-online-select').value = appState.settings.onlineExtras || 'auto';
+    renderSosReadiness();
     document.getElementById('set-crash-toggle').checked = Boolean(appState.settings.crashDetect);
     document.getElementById('set-tts-toggle').checked = Boolean(appState.settings.ttsEnabled);
     renderNativePanel();
@@ -7091,6 +8216,50 @@
       if (el) el.classList.toggle('active', Number(el.dataset.sec) === appState.settings.breakThresholdSec);
     });
   }
+
+  // ---- Self-updating page (Drifters APK downloads signed updates from the public drifters-web repo) ----
+  let pageUpdateReadyBuild = 0;
+  function fmtPageBuild(b) {
+    const v = String(b || '');
+    if (!/^\d{12}$/.test(v)) return v || '—';
+    const d = new Date(+v.slice(0, 4), +v.slice(4, 6) - 1, +v.slice(6, 8), +v.slice(8, 10), +v.slice(10, 12));
+    return d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) + ', ' +
+      d.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: false });
+  }
+  function describePageUpdate(st) {
+    switch (st.status) {
+      case 'READY': return `New version (${fmtPageBuild(st.build)}) downloaded — it starts the next time the app opens.`;
+      case 'UP_TO_DATE': return 'You have the latest version.';
+      case 'BAD_SIGNATURE': return '⚠️ The update on GitHub is not signed with your key — ignored. Check the secret PAGE_SIGNING_KEY.';
+      case 'NEEDS_NEW_APK': return `⚠️ The new version needs a newer app (APK). ${st.message || ''}`;
+      case 'REJECTED': return `That version (${fmtPageBuild(st.build)}) failed to start earlier, so it is skipped. Upload a fixed one.`;
+      default: return `Couldn't check: ${st.message || 'no internet?'}`;
+    }
+  }
+  function renderPageVersion(fillResultLine = true) {
+    const el = document.getElementById('page-version-meta');
+    if (!el) return;
+    const info = NativeBridge.json('getPageInfo', null);
+    if (!info) { el.textContent = 'Built into this app'; return; }
+    const src = info.source === 'bundled' ? 'built into the app' : 'downloaded update';
+    const last = info.lastCheckMs ? `last checked ${fmtDate(info.lastCheckMs)} ${fmtTime(info.lastCheckMs)}` : 'not checked yet';
+    el.textContent = `${fmtPageBuild(info.build)} · ${src} · app v${info.apkVersionCode} · ${last}`;
+    const res = fillResultLine ? document.getElementById('page-update-result') : null;
+    if (res && info.pendingBuild > info.build) res.textContent = `New version (${fmtPageBuild(info.pendingBuild)}) is ready — close and reopen the app to use it.`;
+    else if (res && /^ROLLED_BACK/.test(info.lastResult || '')) res.textContent = '⚠️ The last downloaded version failed to start; the previous one was restored.';
+  }
+  function offerPageRestart() {
+    if (!pageUpdateReadyBuild) return;
+    if (activeSession) return; // never during a ride; offered again after it's saved
+    pushToast(`New Drifters version ready (${fmtPageBuild(pageUpdateReadyBuild)})`, 'RESTART', () => {
+      if (!activeSession) NativeBridge.call('applyPageUpdateNow');
+    }, 15000);
+  }
+  document.getElementById('btn-check-page-update').onclick = () => {
+    if (!NativeBridge.has('checkForPageUpdate')) { pushToast('Updates are checked by the Android app'); return; }
+    document.getElementById('page-update-result').textContent = 'Checking GitHub…';
+    NativeBridge.call('checkForPageUpdate');
+  };
 
   function renderNativePanel() {
     const card = document.getElementById('native-android-card');
@@ -7110,6 +8279,7 @@
     document.getElementById('native-caps-chips').innerHTML = chips.map(([lbl, st]) =>
       `<span class="status-tag ${st}">${st === 'ok' ? '✓' : '○'} ${escHtml(lbl)}</span>`).join('');
     document.getElementById('set-auto-pocket-toggle').checked = Boolean(appState.settings.autoPocketProximity);
+    renderPageVersion();
     const cacheInfo = NativeBridge.getOfflineMapCacheInfo();
     document.getElementById('native-cache-meta').textContent = cacheInfo
       ? `Offline map cache: ${cacheInfo.sizeMb} MB (${cacheInfo.tileCount} cached map files)`
@@ -7197,6 +8367,40 @@
     renderGarage();
     pushToast(`Currency set to ${e.target.value}`);
   };
+  [2, 3].forEach((n, i) => {
+    ['name', 'phone'].forEach(k => {
+      document.getElementById(`set-sos-${k}-${n}`).oninput = e => {
+        const list = appState.settings.emergencyContacts = [0, 1].map(x => ({ name: '', phone: '', ...(appState.settings.emergencyContacts?.[x] || {}) }));
+        list[i][k] = e.target.value.trim();
+        saveMetaDebounced();
+      };
+    });
+  });
+  document.getElementById('set-online-select').onchange = e => {
+    appState.settings.onlineExtras = e.target.value;
+    saveMeta();
+    pushToast({ auto: 'Online extras run after each ride (start & end stay hidden)', tap: 'Online extras run only when you tap a button', off: 'Online extras are off' }[e.target.value]);
+  };
+  // What the crash SOS still needs, in plain words (Android app only)
+  function renderSosReadiness() {
+    const box = document.getElementById('sos-ready-box');
+    if (!NativeBridge.has('testCrashAlarm')) { box.style.display = 'none'; return; }
+    box.style.display = 'flex';
+    const caps = NativeBridge.getCapabilities() || {}, n = sosContacts().length;
+    const line = (ok, yes, no) => `<div>${ok ? '✅' : '⚠️'} ${ok ? yes : no}</div>`;
+    document.getElementById('sos-ready-text').innerHTML =
+      line(n > 0, `${n} emergency contact${n > 1 ? 's' : ''}`, 'Add at least one phone number above') +
+      line(caps.smsPermission, 'May send SMS by itself', 'SMS not allowed: tap Auto-SMS Permission below') +
+      line(caps.notificationsPermission, 'Notifications allowed', 'Notifications are off: tap Ride Permissions below') +
+      line(caps.fullScreenAlert !== false, 'Alarm can cover the lock screen', 'Alarm can\'t cover the lock screen yet');
+    document.getElementById('btn-sos-fsi').style.display = caps.fullScreenAlert === false ? '' : 'none';
+  }
+  document.getElementById('btn-test-crash').onclick = () => {
+    syncRideSettings();
+    NativeBridge.call('testCrashAlarm');
+    pushToast('Test alarm starting — no SMS will be sent', null, null, 5000);
+  };
+  document.getElementById('btn-sos-fsi').onclick = () => NativeBridge.call('openFullScreenAlertSettings');
   document.getElementById('set-sos-name').oninput = e => { appState.settings.emergencyName = e.target.value.trim(); saveMetaDebounced(); };
   document.getElementById('set-sos-phone').oninput = e => { appState.settings.emergencyPhone = e.target.value.trim(); saveMetaDebounced(); };
   document.getElementById('set-crash-toggle').onchange = e => {
@@ -7352,7 +8556,7 @@
   };
 
 
-  let recordsPeriod = 'all', recordsVehFilter = 'ALL', recordsIncludeSamples = false;
+  let recordsPeriod = 'month', recordsVehFilter = 'ALL', recordsIncludeSamples = false;
 
   async function drawAllRidesHeatmap(tripsList) {
     const cvs = document.getElementById('all-rides-heatmap');
@@ -7397,7 +8601,6 @@
     const tx = lon => ox + (lon - minLon) * sc;
     const ty = lat => oy + (maxLat - lat) * sc;
 
-    // Subtle lat/lon reference grid
     ctx.strokeStyle = appState.settings.dark ? 'rgba(255,255,255,0.05)' : 'rgba(15,20,25,0.07)';
     ctx.lineWidth = 1.5;
     for (let g = 1; g < 5; g++) {
@@ -7405,19 +8608,16 @@
       ctx.beginPath(); ctx.moveTo(0, (h / 5) * g); ctx.lineTo(w, (h / 5) * g); ctx.stroke();
     }
 
-    // Additive multi-pass heat glow so frequently ridden corridors shine brighter
     ctx.save();
     if (appState.settings.dark) ctx.globalCompositeOperation = 'lighter';
     ctx.lineCap = 'round'; ctx.lineJoin = 'round';
     for (const tr of tracks) {
       const simp = tr.length > 6 ? GeoMath.simplifyDouglasPeucker(tr, 0.00006) : tr;
-      // Outer warm glow
       ctx.strokeStyle = appState.settings.dark ? 'rgba(255, 110, 20, 0.24)' : 'rgba(232, 93, 4, 0.28)';
       ctx.lineWidth = 14;
       ctx.beginPath();
       simp.forEach((p, i) => { if (i === 0) ctx.moveTo(tx(p.lon), ty(p.lat)); else ctx.lineTo(tx(p.lon), ty(p.lat)); });
       ctx.stroke();
-      // Hot core
       ctx.strokeStyle = appState.settings.dark ? 'rgba(255, 200, 60, 0.65)' : 'rgba(220, 38, 38, 0.72)';
       ctx.lineWidth = 4.5;
       ctx.stroke();
@@ -7431,77 +8631,314 @@
     if (metaEl) metaEl.textContent = `${tracks.length} route${tracks.length === 1 ? '' : 's'} • ${totalPts.toLocaleString()} fixes`;
   }
 
-  function renderRecordsAndHeatmap() {
-    const host = document.getElementById('garage-pane-1');
-    if (!host) return;
-    const stats = computePeriodAnalytics(appState.trips, recordsPeriod, recordsVehFilter, recordsIncludeSamples);
+  function fmtDeltaBadge(pct, neutral = false) {
+    if (pct == null || !Number.isFinite(pct)) return '';
+    const cls = neutral ? 'flat' : (pct > 0 ? 'up' : (pct < 0 ? 'down' : 'flat'));
+    const sign = pct > 0 ? '+' : '';
+    return `<span class="kpi-delta ${cls}">${sign}${pct}%</span>`;
+  }
+
+  function renderStatsDashboard() {
+    const chipsHost = document.getElementById('stats-period-chips');
+    const vehSel = document.getElementById('stats-veh-select');
+    const smpChk = document.getElementById('stats-samples-chk');
+    const scopeBadge = document.getElementById('stats-scope-badge');
+    const root = document.getElementById('stats-dashboard-root');
+    if (!root || !chipsHost) return;
+
+    chipsHost.innerHTML = [['week', '7D'], ['month', '30D'], ['quarter', '90D'], ['year', 'Year'], ['all', 'All']].map(([k, l]) =>
+      `<button class="chip ${recordsPeriod === k ? 'active' : ''}" data-speriod="${k}">${l}</button>`
+    ).join('');
+    chipsHost.querySelectorAll('[data-speriod]').forEach(btn => {
+      btn.onclick = () => { recordsPeriod = btn.dataset.speriod; renderStatsDashboard(); };
+    });
+
+    vehSel.innerHTML = `<option value="ALL">All Vehicles</option>` +
+      appState.vehicles.map(v => `<option value="${v.id}" ${String(recordsVehFilter) === String(v.id) ? 'selected' : ''}>${escHtml(v.name)}</option>`).join('');
+    vehSel.onchange = e => { recordsVehFilter = e.target.value; renderStatsDashboard(); };
+
+    smpChk.checked = recordsIncludeSamples;
+    smpChk.onchange = e => { recordsIncludeSamples = e.target.checked; renderStatsDashboard(); };
+    if (scopeBadge) scopeBadge.textContent = recordsIncludeSamples ? 'All + Samples' : 'Real Rides';
+
+    const d = computeDashboardAnalytics(appState.trips, appState.fuelLogs, recordsPeriod, recordsVehFilter, recordsIncludeSamples);
+    const c = d.cur;
+
+    // 1. Distance & Trips SVG Bar Chart
+    const bW = 340, bH = 135;
+    let distBarsSvg = `<text x="50%" y="55%" text-anchor="middle" fill="var(--muted)" font-size="12">Record rides to see distance trends</text>`;
+    if (d.distBuckets.length) {
+      const maxD = Math.max(1, ...d.distBuckets.map(b => b.distM));
+      const nB = d.distBuckets.length, slotW = bW / nB, barW = Math.min(28, slotW * 0.66);
+      const every = Math.ceil(nB / 6); // at most ~6 date labels, counted back from the newest
+      distBarsSvg = d.distBuckets.map((b, i) => {
+        const h = b.distM > 0 ? Math.max(4, (b.distM / maxD) * (bH - 28)) : 1.5;
+        const cx = i * slotW + slotW / 2, y = bH - 20 - h;
+        const showLbl = (nB - 1 - i) % every === 0;
+        const anchor = cx > bW - 16 ? 'end' : (cx < 16 ? 'start' : 'middle');
+        return `
+          <g class="dash-bar-hit" data-bidx="${i}" style="cursor:pointer;">
+            <rect x="${(i * slotW).toFixed(1)}" y="0" width="${slotW.toFixed(1)}" height="${bH - 16}" fill="transparent" />
+            <rect x="${(cx - barW / 2).toFixed(1)}" y="${y.toFixed(1)}" width="${barW.toFixed(1)}" height="${h.toFixed(1)}" rx="${Math.min(5, barW / 3, h / 2).toFixed(1)}" fill="${b.distM > 0 ? 'var(--accent)' : 'var(--card-border)'}" />
+            ${showLbl ? `<text x="${(anchor === 'middle' ? cx : (anchor === 'end' ? bW : 0)).toFixed(1)}" y="${bH - 4}" text-anchor="${anchor}" fill="var(--muted)" font-size="10">${escHtml(b.lbl)}</text>` : ''}
+          </g>`;
+      }).join('');
+    }
+
+    // 2. Avg Moving vs P80 Cruising Speed Dual-Line SVG
+    let paceSvg = `<text x="50%" y="55%" text-anchor="middle" fill="var(--muted)" font-size="12">Need 2+ rides for speed progression</text>`;
+    if (d.paceSeries.length >= 2) {
+      const maxS = Math.max(40, ...d.paceSeries.map(p => Math.max(p.avgKmh, p.p80Kmh)));
+      const pCoords = (key) => d.paceSeries.map((p, i) => [
+        12 + (i / Math.max(1, d.paceSeries.length - 1)) * (bW - 24),
+        (bH - 18) - ((p[key] / maxS) * (bH - 32))
+      ]);
+      const avgPts = pCoords('avgKmh'), p80Pts = pCoords('p80Kmh');
+      const toPath = pts => pts.map((pt, i) => `${i === 0 ? 'M' : 'L'}${pt[0].toFixed(1)},${pt[1].toFixed(1)}`).join(' ');
+      paceSvg = `
+        <path d="${toPath(p80Pts)}" fill="none" stroke="var(--break)" stroke-width="2.4" stroke-dasharray="5 3" stroke-linecap="round" />
+        <path d="${toPath(avgPts)}" fill="none" stroke="var(--riding)" stroke-width="2.8" stroke-linecap="round" />
+        ${avgPts.map((pt, i) => `<circle class="pace-dot-hit" data-pidx="${i}" cx="${pt[0].toFixed(1)}" cy="${pt[1].toFixed(1)}" r="5" fill="var(--riding)" stroke="var(--card)" stroke-width="2" style="cursor:pointer;" />`).join('')}
+      `;
+    }
+
+    // 3. Full-to-Full Fuel Economy Trend SVG
+    let ecoSvg = `<text x="50%" y="55%" text-anchor="middle" fill="var(--muted)" font-size="12">Log 2+ Full Tank fills with real dash odo</text>`;
+    const ecoColors = ['var(--riding)', 'var(--break)', 'var(--accent)', 'var(--danger)'];
+    const ecoName = id => appState.vehicles.find(v => v.id === id)?.name || 'Vehicle';
+    let ecoLegend = '';
+    if (d.economyTrend.length >= 2) {
+      const all = d.economySeries.flatMap(s => s.points), vals = all.map(e => e.kmpl), ts = all.map(e => e.ts);
+      const minE = Math.min(...vals) * 0.9, maxE = Math.max(minE + 2, Math.max(...vals) * 1.08);
+      const t0 = Math.min(...ts), t1 = Math.max(...ts, t0 + 1);
+      // One line per vehicle on a shared time axis: a bike and a car never join into one line
+      ecoSvg = d.economySeries.map((s, si) => {
+        const col = ecoColors[si % ecoColors.length];
+        const pts = s.points.map(e => [16 + ((e.ts - t0) / (t1 - t0)) * (bW - 40), (bH - 22) - ((e.kmpl - minE) / (maxE - minE)) * (bH - 40)]);
+        const last = pts.length - 1;
+        return `
+          <path d="${pts.map((p, i) => `${i ? 'L' : 'M'}${p[0].toFixed(1)},${p[1].toFixed(1)}`).join(' ')}" fill="none" stroke="${col}" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" />
+          ${pts.map((p, i) => `<circle cx="${p[0].toFixed(1)}" cy="${p[1].toFixed(1)}" r="4" fill="${col}"><title>${escHtml(ecoName(s.vehicleId))} ${escHtml(s.points[i].lbl)}: ${escHtml(fmtEconomy(s.points[i].kmpl, 1))}</title></circle>`).join('')}
+          <text x="${pts[last][0].toFixed(1)}" y="${(pts[last][1] - 9).toFixed(1)}" text-anchor="middle" fill="var(--text)" font-size="10.5" font-weight="800">${s.points[last].kmpl.toFixed(1)}</text>`;
+      }).join('') + `<text x="2" y="${bH - 4}" fill="var(--muted)" font-size="10">${escHtml(new Date(t0).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' }))}</text><text x="${bW - 2}" y="${bH - 4}" text-anchor="end" fill="var(--muted)" font-size="10">${escHtml(new Date(t1).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' }))}</text>`;
+      if (d.economySeries.length > 1) ecoLegend = `<div class="legend-row">${d.economySeries.map((s, si) => `<span><span class="legend-dot" style="background:${ecoColors[si % ecoColors.length]};"></span>${escHtml(ecoName(s.vehicleId))}</span>`).join('')}</div>`;
+    } else if (d.economyTrend.length === 1) {
+      ecoSvg = `<text x="50%" y="52%" text-anchor="middle" fill="var(--riding)" font-size="18" font-weight="900">${escHtml(fmtEconomy(d.economyTrend[0].kmpl, 1))}</text><text x="50%" y="70%" text-anchor="middle" fill="var(--muted)" font-size="11">1 full-to-full tank logged — add another for a trend line</text>`;
+    }
+
+    // 4. Road Mix, Speed Zones, Cost Split & Rhythm helpers
+    const rHwy = Math.round(c.roads.highwayPct), rGhat = Math.round(c.roads.ghatPct), rCity = Math.max(0, 100 - rHwy - rGhat);
+    const z = c.zones;
+    const spendTot = Math.max(1, c.totalSpend);
+    const fuelPct = (c.fuelSpend / spendTot) * 100, tollPct = (c.tollSpend / spendTot) * 100, otherPct = Math.max(0, 100 - fuelPct - tollPct);
+    const maxDow = Math.max(1, ...d.dow.map(x => x.distM));
+    const maxTod = Math.max(1, ...d.tod.map(x => x.count));
 
     const recItems = [
-      ['Longest Single Trip', stats.recLongTrip ? fmtDist(stats.recLongTrip.val, 2) : '--', 'var(--accent)', stats.recLongTrip?.trip],
-      ['Best Non-Stop Distance', stats.recBestStintDist ? fmtDist(stats.recBestStintDist.val, 2) : '--', 'var(--accent)', stats.recBestStintDist?.trip],
-      ['Longest Non-Stop Time', stats.recBestStintTime ? fmtDurShort(stats.recBestStintTime.val) : '--', 'var(--riding)', stats.recBestStintTime?.trip],
-      ['Highest Clean Top Speed', stats.recMaxSpd ? fmtSpd(stats.recMaxSpd.val, 0) : '--', 'var(--danger)', stats.recMaxSpd?.trip]
+      ['Longest Single Trip', c.recLongTrip ? fmtDist(c.recLongTrip.val, 2) : '--', 'var(--accent)', c.recLongTrip?.trip],
+      ['Best Non-Stop Distance', c.recBestStintDist ? fmtDist(c.recBestStintDist.val, 2) : '--', 'var(--accent)', c.recBestStintDist?.trip],
+      ['Longest Non-Stop Time', c.recBestStintTime ? fmtDurShort(c.recBestStintTime.val) : '--', 'var(--riding)', c.recBestStintTime?.trip],
+      ['Highest Clean Top Speed', c.recMaxSpd ? fmtSpd(c.recMaxSpd.val, 0) : '--', 'var(--danger)', c.recMaxSpd?.trip],
+      ['Steepest Climb Grade (DEM)', c.recSteepGrade ? `${c.recSteepGrade.val.toFixed(1)}%` : '--', 'var(--break)', c.recSteepGrade?.trip]
     ];
 
-    host.innerHTML = `
-      <div class="row" style="gap:6px; flex-wrap:wrap;">
-        ${[['week', 'Week'], ['month', 'Month'], ['year', 'Year'], ['all', 'All Time']].map(([k, l]) =>
-          `<button class="chip ${recordsPeriod === k ? 'active' : ''}" data-period="${k}">${l}</button>`
-        ).join('')}
-      </div>
-
-      <div class="row-between" style="gap:10px;">
-        <select id="sel-rec-veh" class="field" style="margin-top:0; flex:1;">
-          <option value="ALL">All Vehicles</option>
-          ${appState.vehicles.map(v => `<option value="${v.id}" ${String(recordsVehFilter) === String(v.id) ? 'selected' : ''}>${escHtml(v.name)}</option>`).join('')}
-        </select>
-        <label class="row" style="font-size:11.5px; color:var(--muted); gap:5px; cursor:pointer; flex-shrink:0;">
-          <input id="chk-rec-samples" type="checkbox" ${recordsIncludeSamples ? 'checked' : ''} style="accent-color:var(--accent); width:18px; height:18px;" />
-          Samples
-        </label>
-      </div>
-
+    root.innerHTML = `
+      <!-- Executive KPI Grid with Period-over-Period Deltas -->
       <div class="grid-2">
-        <div class="card" style="padding:13px;"><div class="label">Trips</div><div style="font-size:19px; font-weight:900; margin-top:3px;">${stats.count}</div></div>
-        <div class="card" style="padding:13px;"><div class="label">Distance</div><div style="font-size:19px; font-weight:900; color:var(--accent); margin-top:3px;">${fmtDist(stats.distM, 1)}</div></div>
-        <div class="card" style="padding:13px;"><div class="label">Moving Time</div><div style="font-size:18px; font-weight:900; color:var(--riding); margin-top:3px;">${fmtDurShort(stats.movMs)}</div></div>
-        <div class="card" style="padding:13px;"><div class="label">Avg Speed</div><div style="font-size:18px; font-weight:900; margin-top:3px;">${fmtSpd(stats.avgSpdKmh, 1)}</div></div>
-        <div class="card" style="padding:13px;"><div class="label">Break Time</div><div style="font-size:18px; font-weight:900; color:var(--break); margin-top:3px;">${fmtDurShort(stats.brkMs)}</div></div>
-        <div class="card" style="padding:13px;"><div class="label">Est. Fuel Cost</div><div style="font-size:18px; font-weight:900; color:var(--riding); margin-top:3px;">${fmtMoney(stats.fuelCost)}</div></div>
+        <div class="card" style="padding:13px;">
+          <div class="label">Total Trips</div>
+          <div style="font-size:19px; font-weight:900; margin-top:3px;">${c.count}${fmtDeltaBadge(d.deltas.trips)}</div>
+        </div>
+        <div class="card" style="padding:13px;">
+          <div class="label">Total Distance</div>
+          <div style="font-size:19px; font-weight:900; color:var(--accent); margin-top:3px;">${fmtDist(c.distM, 1)}${fmtDeltaBadge(d.deltas.dist)}</div>
+        </div>
+        <div class="card" style="padding:13px;">
+          <div class="label">Moving Time</div>
+          <div style="font-size:17px; font-weight:900; color:var(--riding); margin-top:3px;">${fmtDurShort(c.movMs)}${fmtDeltaBadge(d.deltas.mov)}</div>
+        </div>
+        <div class="card" style="padding:13px;">
+          <div class="label">Break Time</div>
+          <div style="font-size:17px; font-weight:900; color:var(--break); margin-top:3px;">${fmtDurShort(c.brkMs)}</div>
+        </div>
+        <div class="card" style="padding:13px;">
+          <div class="label">Avg Moving Speed</div>
+          <div style="font-size:17px; font-weight:900; margin-top:3px;">${fmtSpd(c.avgSpdKmh, 1)}${fmtDeltaBadge(d.deltas.avgSpd)}</div>
+        </div>
+        <div class="card" style="padding:13px;">
+          <div class="label">P80 Cruise Speed</div>
+          <div style="font-size:17px; font-weight:900; color:var(--break); margin-top:3px;">${fmtSpd(c.p80CruiseKmh, 1)}</div>
+        </div>
+        <div class="card" style="padding:13px;">
+          <div class="label">Total Climb Gain</div>
+          <div style="font-size:17px; font-weight:900; color:var(--accent); margin-top:3px;">+${Math.round(c.elevGainM).toLocaleString()} m</div>
+        </div>
+        <div class="card" style="padding:13px;">
+          <div class="label">All-In Spend</div>
+          <div style="font-size:17px; font-weight:900; color:var(--riding); margin-top:3px;">${fmtMoney(c.totalSpend)}${fmtDeltaBadge(d.deltas.spend, true)}</div>
+        </div>
       </div>
 
+      <!-- Distance & Trip Volume Chart -->
+      <div class="card stack" style="gap:8px;">
+        <div class="row-between">
+          <span class="label">Distance &amp; Trips (${d.bucketMode === 'day' ? 'Daily' : (d.bucketMode === 'week' ? 'Weekly' : (d.bucketMode === 'year' ? 'Yearly' : 'Monthly'))})</span>
+          <span id="dash-dist-tip" class="dash-tip">Tap a bar</span>
+        </div>
+        <svg class="dash-svg" viewBox="0 0 ${bW} ${bH}">${distBarsSvg}</svg>
+      </div>
+
+      <!-- Avg vs P80 Cruising Speed Progression -->
+      <div class="card stack" style="gap:8px;">
+        <div class="row-between">
+          <span class="label">Speed Progression</span>
+          <span id="dash-pace-tip" class="dash-tip">Tap a point</span>
+        </div>
+        <svg class="dash-svg" viewBox="0 0 ${bW} ${bH}">${paceSvg}</svg>
+        <div class="legend-row">
+          <span><span class="legend-dot" style="background:var(--riding);"></span>Avg Moving</span>
+          <span><span class="legend-dot" style="background:var(--break);"></span>P80 Cruise (dashed)</span>
+        </div>
+      </div>
+
+      <!-- Aggregate Highway vs Ghat vs City Road Breakdown + Speed Zones -->
+      <div class="card stack" style="gap:12px;">
+        <div>
+          <div class="label" style="margin-bottom:6px;">🛣️ Road Type Mix (Highway / Ghat / City)</div>
+          <div class="stacked-bar">
+            <div class="stacked-seg" style="width:${rHwy}%; background:var(--riding);"></div>
+            <div class="stacked-seg" style="width:${rGhat}%; background:var(--accent);"></div>
+            <div class="stacked-seg" style="width:${rCity}%; background:var(--break);"></div>
+          </div>
+          <div class="legend-row" style="margin-top:6px;">
+            <span><span class="legend-dot" style="background:var(--riding);"></span>Highway ${rHwy}% (${fmtDist(c.roads.highwayM, 0)})</span>
+            <span><span class="legend-dot" style="background:var(--accent);"></span>Ghat ${rGhat}% (${fmtDist(c.roads.ghatM, 0)})</span>
+            <span><span class="legend-dot" style="background:var(--break);"></span>City ${rCity}% (${fmtDist(c.roads.cityM, 0)})</span>
+          </div>
+        </div>
+        <div style="border-top:1px solid var(--card-border); padding-top:10px;">
+          <div class="label" style="margin-bottom:6px;">⚡ Aggregate Speed Zones</div>
+          <div class="stacked-bar">
+            <div class="stacked-seg" style="width:${z.z0.toFixed(1)}%; background:var(--z0);"></div>
+            <div class="stacked-seg" style="width:${z.z40.toFixed(1)}%; background:var(--z40);"></div>
+            <div class="stacked-seg" style="width:${z.z60.toFixed(1)}%; background:var(--z60);"></div>
+            <div class="stacked-seg" style="width:${z.z80.toFixed(1)}%; background:var(--z80);"></div>
+            <div class="stacked-seg" style="width:${z.z100.toFixed(1)}%; background:var(--z100);"></div>
+          </div>
+          <div class="legend-row" style="margin-top:6px;">
+            <span><span class="legend-dot" style="background:var(--z0);"></span>0–40: ${z.z0.toFixed(0)}%</span>
+            <span><span class="legend-dot" style="background:var(--z40);"></span>40–60: ${z.z40.toFixed(0)}%</span>
+            <span><span class="legend-dot" style="background:var(--z60);"></span>60–80: ${z.z60.toFixed(0)}%</span>
+            <span><span class="legend-dot" style="background:var(--z80);"></span>80–100: ${z.z80.toFixed(0)}%</span>
+            <span><span class="legend-dot" style="background:var(--z100);"></span>100+: ${z.z100.toFixed(0)}%</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Riding Rhythm: 16-Week Activity Calendar + Day-of-Week & Time-of-Day -->
+      <div class="card stack" style="gap:10px;">
+        <div class="row-between">
+          <span class="label">📅 16-Week Activity Calendar</span>
+          <span style="font-size:11.5px; font-weight:800; color:var(--accent);">🔥 ${d.curStreak}d streak • Best ${d.bestStreak}d</span>
+        </div>
+        <div class="cal-grid">
+          ${['Mon', '', 'Wed', '', 'Fri', '', 'Sun'].map(x => `<div class="cal-day">${x}</div>`).join('')}
+          ${d.calendarDays.map(day => `<div class="cal-cell ${day.future ? 'future' : (day.lvl ? 'lvl' + day.lvl : '')}" title="${day.key}: ${day.km.toFixed(1)} km"></div>`).join('')}
+        </div>
+        <div class="grid-2" style="gap:12px; border-top:1px solid var(--card-border); padding-top:10px;">
+          <div class="stack" style="gap:5px;">
+            <div class="label" style="font-size:10.5px;">By Day of Week</div>
+            ${d.dow.map(x => `
+              <div class="rhythm-bar-row">
+                <span style="width:28px; color:var(--muted); font-weight:700;">${x.lbl}</span>
+                <div class="rhythm-track"><div class="rhythm-fill" style="width:${(x.distM / maxDow * 100).toFixed(0)}%;"></div></div>
+                <span style="width:36px; text-align:right; font-weight:700;">${toDisplayDist(x.distM).toFixed(0)}</span>
+              </div>
+            `).join('')}
+          </div>
+          <div class="stack" style="gap:7px;">
+            <div class="label" style="font-size:10.5px;">By Time of Day</div>
+            ${d.tod.map(x => `
+              <div class="stack" style="gap:2px;">
+                <div class="row-between" style="font-size:11px;"><span style="color:var(--muted);">${x.lbl}</span><strong>${x.count}</strong></div>
+                <div class="rhythm-track"><div class="rhythm-fill" style="width:${(x.count / maxTod * 100).toFixed(0)}%; background:var(--break);"></div></div>
+              </div>
+            `).join('')}
+          </div>
+        </div>
+      </div>
+
+      <!-- Fuel Economy Trend & Running Cost Breakdown -->
+      <div class="card stack" style="gap:10px;">
+        <div class="row-between">
+          <span class="label">⛽ Real Fuel Economy Trend (Full-to-Full)</span>
+          <span style="font-size:11.5px; font-weight:800; color:var(--riding);">${curSym()}${(c.costPerKm / (isImp() ? 0.621371 : 1)).toFixed(2)}/${distUnit()} all-in</span>
+        </div>
+        <svg class="dash-svg" viewBox="0 0 ${bW} ${bH}">${ecoSvg}</svg>
+        ${ecoLegend}
+        <div style="border-top:1px solid var(--card-border); padding-top:8px;">
+          <div class="label" style="margin-bottom:6px; font-size:10.5px;">Running Cost Split (${fmtMoney(c.totalSpend)})</div>
+          <div class="stacked-bar">
+            <div class="stacked-seg" style="width:${fuelPct.toFixed(1)}%; background:var(--accent);"></div>
+            <div class="stacked-seg" style="width:${tollPct.toFixed(1)}%; background:var(--break);"></div>
+            <div class="stacked-seg" style="width:${otherPct.toFixed(1)}%; background:var(--riding);"></div>
+          </div>
+          <div class="legend-row" style="margin-top:6px;">
+            <span><span class="legend-dot" style="background:var(--accent);"></span>Fuel ${fmtMoney(c.fuelSpend)}</span>
+            <span><span class="legend-dot" style="background:var(--break);"></span>Tolls ${fmtMoney(c.tollSpend)}</span>
+            <span><span class="legend-dot" style="background:var(--riding);"></span>Food/Other ${fmtMoney(c.otherSpend)}</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- All-Rides Route Heatmap -->
       <div class="stack" style="gap:8px;">
         <div class="row-between">
-          <span class="label">All-Rides Heatmap</span>
+          <span class="label">🗺️ All-Rides Heatmap</span>
           <span id="heatmap-meta" style="font-size:11.5px; color:var(--muted);">Loading...</span>
         </div>
         <div class="heatmap-wrap"><canvas id="all-rides-heatmap" class="heatmap-canvas"></canvas></div>
       </div>
 
-      <div class="label" style="margin-top:4px;">Personal Records (Tap any record to open trip)</div>
+      <!-- Clickable Personal Records -->
+      <div class="label" style="margin-top:2px;">🏆 Personal Records (Tap any record to open trip)</div>
       <div class="stack" style="gap:8px;">
-        ${recItems.map(([k, v, c, tr]) => `
+        ${recItems.map(([k, v, col, tr]) => `
           <div class="card row-between ${tr ? 'record-link-card' : ''}" style="padding:13px 15px;" ${tr ? `data-open-tid="${tr.id}"` : ''}>
             <div style="min-width:0;">
               <div style="font-size:13px; color:var(--muted); font-weight:700;">${k}</div>
               ${tr ? `<div style="font-size:11.5px; color:var(--accent); margin-top:2px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">→ ${escHtml(tr.title)}</div>` : ''}
             </div>
-            <div style="font-size:16px; color:${c}; font-weight:900; flex-shrink:0;">${v}</div>
+            <div style="font-size:16px; color:${col}; font-weight:900; flex-shrink:0;">${v}</div>
           </div>
         `).join('')}
       </div>
     `;
 
-    host.querySelectorAll('[data-period]').forEach(btn => {
-      btn.onclick = () => { recordsPeriod = btn.dataset.period; renderRecordsAndHeatmap(); };
+    // Interactive tap handlers on Distance Bars, Pace Dots & Personal Records
+    root.querySelectorAll('.dash-bar-hit').forEach(g => {
+      g.onclick = () => {
+        const b = d.distBuckets[Number(g.dataset.bidx)];
+        const tip = document.getElementById('dash-dist-tip');
+        if (b && tip) tip.textContent = `${b.lbl}: ${fmtDist(b.distM, 1)} • ${b.trips} trip${b.trips === 1 ? '' : 's'} • ${fmtDurShort(b.movMs)}`;
+      };
     });
-    document.getElementById('sel-rec-veh').onchange = e => { recordsVehFilter = e.target.value; renderRecordsAndHeatmap(); };
-    document.getElementById('chk-rec-samples').onchange = e => { recordsIncludeSamples = e.target.checked; renderRecordsAndHeatmap(); };
-    host.querySelectorAll('[data-open-tid]').forEach(card => {
-      card.onclick = () => openTripDetail(Number(card.dataset.openTid), 'garage');
+    root.querySelectorAll('.pace-dot-hit').forEach(dot => {
+      dot.onclick = () => {
+        const p = d.paceSeries[Number(dot.dataset.pidx)];
+        const tip = document.getElementById('dash-pace-tip');
+        if (p && tip) tip.textContent = `${p.dateLbl}: Avg ${fmtSpd(p.avgKmh, 1)} / P80 ${fmtSpd(p.p80Kmh, 0)}`;
+      };
+    });
+    root.querySelectorAll('[data-open-tid]').forEach(card => {
+      card.onclick = () => openTripDetail(Number(card.dataset.openTid), 'stats');
     });
 
-    drawAllRidesHeatmap(stats.list);
+    drawAllRidesHeatmap(d.list);
+  }
+
+  function renderRecordsAndHeatmap() {
+    if (activeScreen === 'stats') renderStatsDashboard();
   }
 
   // Maintenance Modal Logic
@@ -7966,6 +9403,128 @@
       appState.settings.economyUnit = 'MPG_UK'; const c = fmtEconomy(20);
       appState.settings.economyUnit = orig;
       assert(a.startsWith('5.0') && b.startsWith('47.0') && c.startsWith('56.5'), `${a} | ${b} | ${c}`);
+    });
+
+    test('41. v2.2: Road Breakdown distinguishes Highway, Ghat & City accurately', () => {
+      const mkLine = (spdKmh, degFn, altStep, steps) => {
+        const arr = []; let lat = 10.9, lon = 76.9, alt = 300, ts = t0;
+        for (let i = 0; i < steps; i++) {
+          [lat, lon] = GeoMath.moveBearingMeters(lat, lon, (spdKmh / 3.6) * 5, degFn(i));
+          alt += altStep; ts += 5000;
+          arr.push({ ts, lat, lon, alt, speedKmh: spdKmh, state: 'MOVING', isSignalGap: false });
+        }
+        return arr;
+      };
+      const hwy = GeoMath.computeRoadBreakdown(mkLine(78, () => 0, 0, 12), 0);
+      const ghat = GeoMath.computeRoadBreakdown(mkLine(28, i => (i * 35) % 360, 4.5, 12), 0);
+      const city = GeoMath.computeRoadBreakdown(mkLine(26, () => 0, 0, 12), 0);
+      assert(hwy.highwayPct > 80 && ghat.ghatPct > 80 && city.cityPct > 80, `hwy=${hwy.highwayPct.toFixed(0)}, ghat=${ghat.ghatPct.toFixed(0)}, city=${city.cityPct.toFixed(0)}`);
+    });
+    test('42. v2.2: True DEM Elevation & Road Gradient % computes exact 10% climb', () => {
+      const pts = [], alts = []; let lat = 10.48, lon = 76.97;
+      for (let i = 0; i <= 15; i++) {
+        if (i > 0) [lat, lon] = GeoMath.moveBearingMeters(lat, lon, 25, 0);
+        pts.push({ lat, lon, isSignalGap: false });
+        alts.push(300 + i * 2.5); // 2.5m rise per 25m run = exact 10.0% grade
+      }
+      const dem = GeoMath.computeDemAndGrade(pts, alts);
+      assert(dem.gainM >= 30 && Math.abs(dem.maxGradePct - 10.0) < 0.8, `gain=${dem.gainM}, grade=${dem.maxGradePct}`);
+    });
+    test('43. v2.2: Dashboard analytics computes period deltas & isolates real trips', () => {
+      const now = Date.UTC(2026, 11, 21);
+      const mkT = (id, daysAgo, distM, sample = false) => ({
+        id, vehicleId: 1, title: `Ride ${id}`, startMs: now - daysAgo * 86400000, isSample: sample, isDemo: false,
+        estFuelCost: 100, expenses: [{ cat: 'Toll / FASTag', amount: 50 }],
+        metrics: { totalDistanceM: distM, movingTimeMs: 1800000, breakTimeMs: 300000, avgMovingSpeedKmh: 60, cruisingSpeedP80Kmh: 72, maxSpeedKmh: 90, bestNonStopDistanceM: distM, bestNonStopTimeMs: 1800000, zones: { z0: 10, z40: 20, z60: 40, z80: 25, z100: 5 }, elevation: { gainM: 120 } }
+      });
+      const d = computeDashboardAnalytics([mkT(1, 5, 30000), mkT(2, 40, 20000), mkT(3, 2, 99000, true)], [], 'month', 'ALL', false, now);
+      assert(d.cur.count === 1 && d.cur.distM === 30000 && d.deltas.dist === 50 && d.cur.tollSpend === 50);
+    });
+    test('44. v2.2: Dashboard auto-bucketing & 16-week calendar streak accurate', () => {
+      const now = Date.UTC(2026, 11, 21, 10, 0);
+      const mkT = (id, daysAgo) => ({
+        id, vehicleId: 1, title: `R${id}`, startMs: now - daysAgo * 86400000, isSample: false, isDemo: false, estFuelCost: 50,
+        metrics: { totalDistanceM: 20000, movingTimeMs: 1200000, breakTimeMs: 0, avgMovingSpeedKmh: 60, cruisingSpeedP80Kmh: 70, maxSpeedKmh: 85, bestNonStopDistanceM: 20000, bestNonStopTimeMs: 1200000, zones: { z0: 0, z40: 0, z60: 100, z80: 0, z100: 0 }, elevation: { gainM: 50 } }
+      });
+      const d = computeDashboardAnalytics([mkT(1, 0), mkT(2, 1), mkT(3, 2)], [], 'week', 'ALL', false, now);
+      assert(d.bucketMode === 'day' && d.calendarDays.length === 112 && d.curStreak === 3 && d.bestStreak >= 3);
+    });
+    test('45. v2.2: Dashboard aggregate speed zones & road mix sum to 100%', () => {
+      const now = Date.UTC(2026, 11, 21);
+      const t = { id: 1, vehicleId: 1, title: 'Mix', startMs: now - 86400000, isSample: false, isDemo: false, estFuelCost: 80, roadBreakdown: { highwayM: 6000, ghatM: 2000, cityM: 2000 }, metrics: { totalDistanceM: 10000, movingTimeMs: 600000, breakTimeMs: 0, avgMovingSpeedKmh: 60, cruisingSpeedP80Kmh: 70, maxSpeedKmh: 85, bestNonStopDistanceM: 10000, bestNonStopTimeMs: 600000, zones: { z0: 10, z40: 20, z60: 30, z80: 30, z100: 10 }, elevation: { gainM: 100 } } };
+      const d = computeDashboardAnalytics([t], [], 'all', 'ALL', false, now);
+      const zSum = d.cur.zones.z0 + d.cur.zones.z40 + d.cur.zones.z60 + d.cur.zones.z80 + d.cur.zones.z100;
+      const rSum = d.cur.roads.highwayPct + d.cur.roads.ghatPct + d.cur.roads.cityPct;
+      assert(Math.abs(zSum - 100) < 0.1 && Math.abs(rSum - 100) < 0.1 && Math.abs(d.cur.roads.highwayPct - 60) < 0.1);
+    });
+    test('46. v2.2: Dashboard Fuel Economy trend computes exact full-to-full km/L', () => {
+      const logs = [
+        { vehicleId: 1, odometerKm: 1000, liters: 8, isFullTank: true, dateMs: t0 },
+        { vehicleId: 1, odometerKm: 1400, liters: 10, isFullTank: true, dateMs: t0 + 86400000 },
+        { vehicleId: 1, odometerKm: 1850, liters: 10, isFullTank: true, dateMs: t0 + 172800000 }
+      ];
+      const d = computeDashboardAnalytics([], logs, 'all', '1', false, t0 + 200000000);
+      assert(d.economyTrend.length === 2 && Math.abs(d.economyTrend[0].kmpl - 40) < 0.01 && Math.abs(d.economyTrend[1].kmpl - 45) < 0.01);
+    });
+    test('47. v2.2: Rain Radar toggles & MapController radar API present', () => {
+      assert(document.getElementById('btn-live-radar') && document.getElementById('btn-detail-radar') && typeof liveMapCtrl.toggleRadar === 'function' && typeof detailMapCtrl.toggleRadar === 'function');
+    });
+    test('48. v2.2: Dedicated Stats screen, 4-tab nav & LOCATION_DENIED handler ready', () => {
+      assert(document.getElementById('screen-stats') && document.getElementById('stats-dashboard-root') && document.querySelectorAll('#main-nav-bar .pill-tab').length === 4);
+    });
+
+    test('49. Crash: knock on a parked phone is NOT a crash', () => {
+      const c = createCrashGuard(); let r = [];
+      for (let s = 0; s < 60; s++) r.push(c.onSpeed(t0 + s * 1000, 0));
+      r.push(c.onAccel(t0 + 60000, 40));
+      for (let s = 61; s < 120; s++) { r.push(c.onSpeed(t0 + s * 1000, 0)); r.push(c.onAccel(t0 + s * 1000 + 500, 0.2)); }
+      assert(!r.some(x => x && x.alarm));
+    });
+    test('50. Crash: pothole while riding on is NOT a crash', () => {
+      const c = createCrashGuard(); let r = [];
+      for (let s = 0; s < 90; s++) { r.push(c.onSpeed(t0 + s * 1000, 45)); r.push(c.onAccel(t0 + s * 1000 + 500, s === 40 ? 34 : 4)); }
+      assert(!r.some(x => x && x.alarm) && !c.watching);
+    });
+    test('51. Crash: impact, sudden stop, no movement DOES raise the alarm once', () => {
+      const c = createCrashGuard(); let r = [];
+      for (let s = 0; s < 90; s++) { r.push(c.onSpeed(t0 + s * 1000, s < 42 ? 50 : 0)); r.push(c.onAccel(t0 + s * 1000 + 500, s === 40 ? 55 : (s < 40 ? 4 : 0.3))); }
+      assert(r.filter(x => x && x.alarm).length === 1);
+    });
+    test('52. Crash: small fall, rider gets up and moves about = no alarm', () => {
+      const c = createCrashGuard(); let r = [];
+      for (let s = 0; s < 240; s++) { r.push(c.onSpeed(t0 + s * 1000, s < 41 ? 30 : 1)); r.push(c.onAccel(t0 + s * 1000 + 500, s === 40 ? 36 : (s % 4 === 0 ? 6 : 1))); }
+      assert(!r.some(x => x && x.alarm));
+    });
+    test('53. SOS never invents a location', () => {
+      const keepFix = lastRealFix, keepSess = activeSession; let m1, m2;
+      try { activeSession = null; lastRealFix = null; m1 = buildSosMessage('Test'); lastRealFix = { lat: 10.5, lon: 77.1, ts: Date.now() - 7200000 }; m2 = buildSosMessage('Test'); }
+      finally { lastRealFix = keepFix; activeSession = keepSess; }
+      assert(!/maps/.test(m1) && /not known/.test(m1) && /Last known location/.test(m2) && /10\.50000,77\.10000/.test(m2), m1 + ' | ' + m2);
+    });
+    test('54. Road type: flat road with GPS height error is not a ghat; steady 52 km/h is highway', () => {
+      let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647, gs = () => Math.sqrt(-2 * Math.log(rnd())) * Math.cos(6.283 * rnd());
+      const flat = kmh => { let lat = 11, lon = 77, e = 0; const a = []; for (let s = 0; s < 3600; s++) { [lat, lon] = GeoMath.moveBearingMeters(lat, lon, kmh / 3.6, 90); e = e * 0.95 + gs() * 5 * Math.sqrt(0.1); a.push({ ts: t0 + s * 1000, lat, lon, alt: 400 + e, state: 'MOVING', isSignalGap: false }); } return GeoMath.computeRoadBreakdown(a); };
+      const slow = flat(30), fast = flat(52);
+      assert(slow.ghatPct < 2 && slow.cityPct > 95 && fast.ghatPct < 2 && fast.highwayPct > 95, `30: ghat ${slow.ghatPct.toFixed(0)} | 52: hwy ${fast.highwayPct.toFixed(0)} ghat ${fast.ghatPct.toFixed(0)}`);
+    });
+    test('55. Stats: bars add up to the total, empty days shown, calendar columns are weeks', () => {
+      const now = new Date(2026, 11, 22, 11).getTime(), T = [];
+      for (let i = 0; i < 28; i += 2) T.push({ id: i, vehicleId: 1, title: 'r', startMs: now - i * 86400000, metrics: { totalDistanceM: 10000, movingTimeMs: 1e6 } });
+      const d = computeDashboardAnalytics(T, [], 'month', 'ALL', false, now);
+      const sum = d.distBuckets.reduce((a, b) => a + b.distM, 0);
+      const mondays = d.calendarDays.filter((_, i) => i % 7 === 0).every(x => new Date(x.key + 'T12:00').getDay() === 1);
+      assert(sum === d.cur.distM && d.distBuckets.length >= 30 && d.distBuckets.some(b => b.trips === 0) && mondays && d.calendarDays.length === 112, `sum ${sum} of ${d.cur.distM}, bars ${d.distBuckets.length}`);
+    });
+    test('56. Stats: bike and car fuel economy are separate lines', () => {
+      const L = []; for (let i = 0; i < 3; i++) { L.push({ vehicleId: 1, odometerKm: 1000 + 400 * i, liters: 10, isFullTank: true, dateMs: t0 + i * 4e8 }, { vehicleId: 2, odometerKm: 9000 + 640 * i, liters: 40, isFullTank: true, dateMs: t0 + i * 4e8 + 1e8 }); }
+      const s = computeDashboardAnalytics([], L, 'all', 'ALL', false, t0 + 2e9).economySeries;
+      assert(s.length === 2 && s[0].points.every(p => Math.abs(p.kmpl - 40) < 0.01) && s[1].points.every(p => Math.abs(p.kmpl - 16) < 0.01));
+    });
+    test('57. Privacy: start, end and named zones are never sent to online services', () => {
+      const keep = appState.settings.privacyZones; let ok;
+      const fx = []; let lat = 11, lon = 77; for (let i = 0; i < 400; i++) { [lat, lon] = GeoMath.moveBearingMeters(lat, lon, 15, 0); fx.push({ lat, lon }); }
+      try { appState.settings.privacyZones = [{ lat: fx[200].lat, lon, r: 300 }]; ok = onlineSafeMask(fx); } finally { appState.settings.privacyZones = keep; }
+      assert(!ok[0] && !ok[399] && !ok[200] && ok[100] && ok[300]);
     });
 
     return `${passed}/${total} PASSED\n` + out.join('\n');

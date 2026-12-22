@@ -15,6 +15,7 @@ class DriftersApp : Application() {
         const val CHANNEL_REMINDERS = "drifters_reminders"
         const val CHANNEL_BT_TRIGGER = "drifters_bt_trigger"
         const val CHANNEL_SOS = "drifters_sos"
+        const val CHANNEL_TRACKING = "drifters_tracking"
         const val PREFS_NAME = "drifters_native_state"
     }
 
@@ -58,6 +59,16 @@ class DriftersApp : Application() {
                 NotificationManager.IMPORTANCE_HIGH
             ).apply {
                 description = "Prompts to start a ride when your helmet intercom, bike cluster, or car stereo connects"
+            }
+        )
+
+        nm.createNotificationChannel(
+            NotificationChannel(
+                CHANNEL_TRACKING,
+                "Ride tracking stopped",
+                NotificationManager.IMPORTANCE_HIGH
+            ).apply {
+                description = "Tells you when Android closed Drifters in the middle of a ride"
             }
         )
 

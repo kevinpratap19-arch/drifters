@@ -23,6 +23,8 @@
 
     <!-- Hands-Free Emergency Auto-SMS SOS -->
     <uses-permission android:name="android.permission.SEND_SMS" />
+    <!-- The crash countdown may cover the lock screen (Android 14+ lets you switch this off in settings) -->
+    <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
 
     <!-- Bluetooth Auto-Start Vehicle Trigger -->
     <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30" />
@@ -33,6 +35,13 @@
     <uses-feature android:name="android.hardware.bluetooth" android:required="false" />
     <uses-feature android:name="android.hardware.sensor.barometer" android:required="false" />
     <uses-feature android:name="android.hardware.sensor.proximity" android:required="false" />
+
+    <!-- Android 11+: without this the app can't see the phone's voice engine and stays silent -->
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.TTS_SERVICE" />
+        </intent>
+    </queries>
 
     <application
         android:name=".DriftersApp"
@@ -55,6 +64,22 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <!-- Crash countdown: the only screen allowed to show over the lock screen -->
+        <activity
+            android:name=".crash.CrashAlertActivity"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|uiMode"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:launchMode="singleTask"
+            android:showWhenLocked="true"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.Black.NoTitleBar.Fullscreen"
+            android:turnScreenOn="true" />
+        <receiver android:name=".crash.CrashActionReceiver" android:exported="false" />
+        <receiver android:name=".crash.SosSentReceiver" android:exported="false" />
+        <!-- Checks every 10 minutes during a ride that tracking is still alive -->
+        <receiver android:name=".ride.RideWatchdog" android:exported="false" />
 
         <!-- Android 14/15/16 Foreground Location + Barometer + IMU + Crash Service -->
         <service

@@ -7,10 +7,14 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
-import android.speech.tts.TextToSpeech
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
 import android.view.KeyEvent
+import android.view.ViewGroup
 import android.view.WindowManager
 import android.webkit.GeolocationPermissions
+import android.webkit.RenderProcessGoneDetail
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
@@ -26,9 +30,14 @@ import androidx.webkit.WebViewAssetLoader
 import com.drifters.app.bridge.DriftersJsBridge
 import com.drifters.app.bridge.RideEventBus
 import com.drifters.app.cache.OfflineTileCache
+import com.drifters.app.crash.CrashAlarm
+import com.drifters.app.crash.CrashAlertActivity
+import com.drifters.app.ride.RideVoice
 import com.drifters.app.service.DriftersRideService
+import com.drifters.app.update.PageUpdateCore
+import com.drifters.app.update.PageUpdater
 import org.json.JSONObject
-import java.util.Locale
+import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * Hardened AMOLED Hybrid Host for Drifters (Upgrade A + B + C):
@@ -36,27 +45,45 @@ import java.util.Locale
  * - Transparent disk caching for offline OpenFreeMap vector tiles
  * - Full file/photo/GPX/JSON chooser support
  * - Hardware Volume-Up (Break/Resume) & Volume-Down (Voice Status) glove shortcuts
- * - Lock-screen wake on Crash Impact SOS
+ * - Recovers by itself when Android kills the page's render process
  * - Physical AMOLED Pocket Dimming & Keep-Screen-On control
- * - Native Android TextToSpeech engine (works over Bluetooth intercom & screen off)
+ * - Native Android voice (works over Bluetooth intercom; music gets quieter while it speaks)
  */
-class MainActivity : AppCompatActivity(), RideEventBus.Listener, TextToSpeech.OnInitListener {
+class MainActivity : AppCompatActivity(), RideEventBus.Listener {
 
     companion object {
-        const val EXTRA_CRASH_G = "extra_crash_g"
         const val EXTRA_WIDGET_START_RIDE = "extra_widget_start_ride"
         const val EXTRA_BT_VEHICLE_ID = "extra_bt_vehicle_id"
+        // Render-process deaths, kept across activity re-creation, so a page that always dies can't loop
+        private val rendererDeaths = ArrayList<Long>()
         private const val ENTRY_URL = "https://appassets.androidplatform.net/assets/drifters/index.html"
     }
 
     private lateinit var webView: WebView
     private lateinit var tileCache: OfflineTileCache
-    private var tts: TextToSpeech? = null
-    private var ttsReady = false
-    private var pageLoaded = false
+    private lateinit var pageUpdater: PageUpdateCore
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private val updateCheckRunning = AtomicBoolean(false)
+
+    // A newly downloaded page must call confirmPageHealthy() within 25 s, or we go back to the old one
+    private val trialWatchdog = Runnable {
+        if (pageUpdater.current.source == PageUpdateCore.Source.TRIAL) {
+            pageUpdater.rejectTrialNow("no start signal within 25 s")
+            pendingRollbackNotice = true
+            setPageReady(false)
+            webView.loadUrl(ENTRY_URL)
+        }
+    }
+    private var pendingRollbackNotice = false
+    private var voice: RideVoice? = null
+    private var resumed = false
+    private var rendererGone = false
+
+    // The page has finished starting (it calls confirmPageHealthy). Until then points go to the spool file.
+    private var pageReady = false
+    private val readyFallback = Runnable { setPageReady(true) }
 
     private var fileUploadCallback: ValueCallback<Array<Uri>>? = null
-    private var pendingCrashG: Double? = null
     private var pendingWidgetStart = false
     private var pendingBtVehicleId: Long = -1L
 
@@ -78,14 +105,23 @@ class MainActivity : AppCompatActivity(), RideEventBus.Listener, TextToSpeech.On
     ) {
         if (startRideServiceWhenPermitted) {
             startRideServiceWhenPermitted = false
-            if (hasLocationPermission()) startRideService()
+            if (hasLocationPermission()) {
+                startRideService()
+            } else if (hasApproximateOnly()) {
+                onNativeAction("LOCATION_APPROXIMATE", "")
+            } else {
+                onNativeAction("LOCATION_DENIED", "")
+            }
         }
         onNativeAction("PERMISSIONS_UPDATED", "")
     }
 
+    /** Precise location. "Approximate" is off by 1-2 km, which is useless for recording a ride. */
     fun hasLocationPermission(): Boolean =
-        ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
-            ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
+        ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+
+    private fun hasApproximateOnly(): Boolean =
+        !hasLocationPermission() && ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
 
     fun startRideService() {
         val i = Intent(this, DriftersRideService::class.java).apply {
@@ -102,14 +138,12 @@ class MainActivity : AppCompatActivity(), RideEventBus.Listener, TextToSpeech.On
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
-        // Allow Crash SOS to wake screen over lock screen safely
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
-            setShowWhenLocked(true)
-            setTurnScreenOn(true)
-        }
-
+        // The app itself stays behind the lock screen; only CrashAlertActivity shows over it.
         tileCache = OfflineTileCache(this)
-        tts = TextToSpeech(this, this)
+        voice = RideVoice(this)
+        // Which copy of the page this launch shows: built-in, last confirmed download, or a new trial
+        pageUpdater = PageUpdater.get(this)
+        pageUpdater.selectForLaunch()
 
         webView = WebView(this).apply {
             setBackgroundColor(android.graphics.Color.BLACK)
@@ -130,8 +164,24 @@ class MainActivity : AppCompatActivity(), RideEventBus.Listener, TextToSpeech.On
         }
         setContentView(webView)
 
+        // Same address (https://appassets.androidplatform.net/assets/drifters/index.html) whichever copy
+        // is used, so the page keeps its saved rides (browser storage is tied to the address).
+        val assetsHandler = WebViewAssetLoader.AssetsPathHandler(this)
         val assetLoader = WebViewAssetLoader.Builder()
-            .addPathHandler("/assets/", WebViewAssetLoader.AssetsPathHandler(this))
+            .addPathHandler("/assets/", WebViewAssetLoader.PathHandler { path ->
+                if (path == "drifters/index.html") {
+                    val f = pageUpdater.current.file
+                    if (f != null && f.exists()) {
+                        try {
+                            return@PathHandler WebResourceResponse(
+                                "text/html", "utf-8", 200, "OK",
+                                mapOf("Cache-Control" to "no-store"), f.inputStream()
+                            )
+                        } catch (_: Exception) {}
+                    }
+                }
+                assetsHandler.handle(path)
+            })
             .build()
 
         webView.webViewClient = object : WebViewClient() {
@@ -152,10 +202,38 @@ class MainActivity : AppCompatActivity(), RideEventBus.Listener, TextToSpeech.On
                 }
             }
 
+            override fun onPageStarted(view: WebView, url: String, favicon: android.graphics.Bitmap?) {
+                super.onPageStarted(view, url, favicon)
+                setPageReady(false) // (re)loading: points go to the spool file until the page says it's ready
+            }
+
             override fun onPageFinished(view: WebView, url: String) {
                 super.onPageFinished(view, url)
-                pageLoaded = true
-                dispatchPendingLaunchIntents()
+                mainHandler.removeCallbacks(readyFallback)
+                if (!pageReady) mainHandler.postDelayed(readyFallback, 12_000L)
+                mainHandler.removeCallbacks(trialWatchdog)
+                if (pageUpdater.current.source == PageUpdateCore.Source.TRIAL) {
+                    mainHandler.postDelayed(trialWatchdog, 25_000L)
+                }
+            }
+
+            // Android may kill the page's process to free memory. Without this the whole app is closed with it.
+            override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
+                if (rendererGone) return true
+                rendererGone = true
+                setPageReady(false)
+                mainHandler.removeCallbacks(trialWatchdog)
+                if (pageUpdater.current.source == PageUpdateCore.Source.TRIAL && detail.didCrash()) {
+                    pageUpdater.rejectTrialNow("the page crashed")
+                }
+                (webView.parent as? ViewGroup)?.removeView(webView)
+                webView.destroy()
+                val now = SystemClock.elapsedRealtime()
+                rendererDeaths.removeAll { now - it > 120_000L }
+                rendererDeaths.add(now)
+                // The ride service keeps recording either way; the new page picks the ride up again
+                if (rendererDeaths.size > 3) finish() else recreate()
+                return true
             }
         }
 
@@ -199,22 +277,18 @@ class MainActivity : AppCompatActivity(), RideEventBus.Listener, TextToSpeech.On
         captureIntentExtras(intent)
         RideEventBus.listener = this
         webView.loadUrl(ENTRY_URL)
-        requestRidePermissionsIfNeeded()
+        // Location permission is requested only after the user agrees to the Location Disclosure dialog.
     }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
         captureIntentExtras(intent)
-        if (pageLoaded) dispatchPendingLaunchIntents()
+        if (pageReady) dispatchPendingLaunchIntents()
     }
 
     private fun captureIntentExtras(intent: Intent?) {
         if (intent == null) return
-        if (intent.hasExtra(EXTRA_CRASH_G)) {
-            pendingCrashG = intent.getDoubleExtra(EXTRA_CRASH_G, 3.0)
-            intent.removeExtra(EXTRA_CRASH_G)
-        }
         if (intent.getBooleanExtra(EXTRA_WIDGET_START_RIDE, false)) {
             pendingWidgetStart = true
             intent.removeExtra(EXTRA_WIDGET_START_RIDE)
@@ -226,10 +300,6 @@ class MainActivity : AppCompatActivity(), RideEventBus.Listener, TextToSpeech.On
     }
 
     private fun dispatchPendingLaunchIntents() {
-        pendingCrashG?.let { g ->
-            pendingCrashG = null
-            onCrashImpact(g)
-        }
         if (pendingWidgetStart) {
             pendingWidgetStart = false
             onNativeAction("WIDGET_START_RIDE", "")
@@ -241,30 +311,86 @@ class MainActivity : AppCompatActivity(), RideEventBus.Listener, TextToSpeech.On
         }
     }
 
-    override fun onResume() {
-        super.onResume()
-        RideEventBus.listener = this
-        RideEventBus.isWebViewForeground = true
-        webView.onResume()
-        if (pageLoaded) {
-            val queued = RideEventBus.drainBufferedFixesJson()
-            if (queued != "[]") {
-                evalJs("window.DriftersReceiveNativeFixBatch && window.DriftersReceiveNativeFixBatch(${JSONObject.quote(queued)});")
+    /** Hands everything recorded in the meantime to the page as soon as it is open and started. */
+    private fun setPageReady(ready: Boolean) {
+        mainHandler.removeCallbacks(readyFallback)
+        val becameReady = ready && !pageReady
+        pageReady = ready
+        updateForeground()
+        if (becameReady) {
+            dispatchPendingLaunchIntents()
+            if (pendingRollbackNotice) {
+                pendingRollbackNotice = false
+                onNativeAction("PAGE_ROLLED_BACK", pageUpdater.infoJson())
             }
         }
     }
 
+    private fun updateForeground() {
+        val on = resumed && pageReady && !rendererGone
+        RideEventBus.isWebViewForeground = on
+        if (!on) return
+        val queued = RideEventBus.drainBufferedFixesJson()
+        if (queued != "[]") {
+            evalJs("window.DriftersReceiveNativeFixBatch && window.DriftersReceiveNativeFixBatch(${JSONObject.quote(queued)});")
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        resumed = true
+        RideEventBus.listener = this
+        if (!rendererGone) webView.onResume()
+        updateForeground()
+        if (CrashAlarm.active) startActivity(Intent(this, CrashAlertActivity::class.java))
+    }
+
     override fun onPause() {
+        resumed = false
         RideEventBus.isWebViewForeground = false
-        webView.onPause()
+        if (!rendererGone) webView.onPause()
         super.onPause()
     }
 
+    /** Called by the page (via the bridge) once it has started properly. */
+    fun onPageHealthy() {
+        runOnUiThread {
+            mainHandler.removeCallbacks(trialWatchdog)
+            setPageReady(true)
+            if (pageUpdater.confirmHealthy()) {
+                onNativeAction("PAGE_UPDATE_APPLIED", pageUpdater.infoJson())
+            }
+            // Look for a newer page at most every 30 minutes (and whenever the rider taps "Check")
+            if (System.currentTimeMillis() - pageUpdater.lastCheckMs() > 30 * 60 * 1000L) {
+                checkForPageUpdate(manual = false)
+            }
+        }
+    }
+
+    fun checkForPageUpdate(manual: Boolean) {
+        if (!updateCheckRunning.compareAndSet(false, true)) return
+        Thread {
+            try {
+                val r = pageUpdater.checkForUpdate()
+                val json = JSONObject()
+                    .put("status", r.status).put("build", r.build).put("message", r.message)
+                    .put("manual", manual).put("info", JSONObject(pageUpdater.infoJson()))
+                    .toString()
+                if (manual || r.status != "UP_TO_DATE") onNativeAction("PAGE_UPDATE_STATUS", json)
+                if (r.status == "READY") onNativeAction("PAGE_UPDATE_READY", json)
+            } finally {
+                updateCheckRunning.set(false)
+            }
+        }.start()
+    }
+
     override fun onDestroy() {
+        mainHandler.removeCallbacks(trialWatchdog)
+        mainHandler.removeCallbacks(readyFallback)
         if (RideEventBus.listener === this) RideEventBus.listener = null
-        tts?.stop()
-        tts?.shutdown()
-        webView.destroy()
+        voice?.shutdown()
+        voice = null
+        if (!rendererGone) webView.destroy()
         super.onDestroy()
     }
 
@@ -272,11 +398,12 @@ class MainActivity : AppCompatActivity(), RideEventBus.Listener, TextToSpeech.On
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         if (RideEventBus.isRideRunning && event.action == KeyEvent.ACTION_DOWN) {
             if (event.keyCode == KeyEvent.KEYCODE_VOLUME_UP) {
-                onNativeAction("TOGGLE_BREAK", "")
+                // Holding the key repeats the event: count only the first one
+                if (event.repeatCount == 0) onNativeAction("TOGGLE_BREAK", "")
                 return true
             }
             if (event.keyCode == KeyEvent.KEYCODE_VOLUME_DOWN) {
-                onNativeAction("VOLUME_DOWN_PIN", "")
+                if (event.repeatCount == 0) onNativeAction("VOLUME_DOWN_PIN", "")
                 return true
             }
         }
@@ -317,16 +444,8 @@ class MainActivity : AppCompatActivity(), RideEventBus.Listener, TextToSpeech.On
         window.attributes = lp
     }
 
-    override fun onInit(status: Int) {
-        if (status == TextToSpeech.SUCCESS) {
-            tts?.language = Locale.US
-            ttsReady = true
-        }
-    }
-
     fun speakTts(text: String) {
-        if (!ttsReady || text.isBlank()) return
-        tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "drifters_${System.currentTimeMillis()}")
+        if (text.isNotBlank()) voice?.say(text, flush = true)
     }
 
     // RideEventBus.Listener callbacks -> JS WebView
@@ -338,17 +457,13 @@ class MainActivity : AppCompatActivity(), RideEventBus.Listener, TextToSpeech.On
         evalJs("window.DriftersReceiveNativeTelemetry && window.DriftersReceiveNativeTelemetry(${JSONObject.quote(telemetryJson)});")
     }
 
-    override fun onCrashImpact(accelG: Double) {
-        evalJs("window.DriftersOnNativeCrashImpact && window.DriftersOnNativeCrashImpact($accelG);")
-    }
-
     override fun onNativeAction(actionName: String, payload: String) {
         evalJs("window.DriftersOnNativeAction && window.DriftersOnNativeAction(${JSONObject.quote(actionName)}, ${JSONObject.quote(payload)});")
     }
 
     private fun evalJs(script: String) {
         runOnUiThread {
-            if (!isFinishing && !isDestroyed) {
+            if (!isFinishing && !isDestroyed && !rendererGone) {
                 webView.evaluateJavascript(script, null)
             }
         }

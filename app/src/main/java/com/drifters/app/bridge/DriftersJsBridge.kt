@@ -1,6 +1,7 @@
 package com.drifters.app.bridge
 
 import android.Manifest
+import android.app.NotificationManager
 import android.annotation.SuppressLint
 import android.bluetooth.BluetoothManager
 import android.content.Context
@@ -24,7 +25,11 @@ import com.drifters.app.BuildConfig
 import com.drifters.app.DriftersApp
 import com.drifters.app.MainActivity
 import com.drifters.app.cache.OfflineTileCache
+import com.drifters.app.crash.CrashAlarm
+import com.drifters.app.crash.SosContact
+import com.drifters.app.ride.RideSettings
 import com.drifters.app.service.DriftersRideService
+import com.drifters.app.update.PageUpdater
 import com.drifters.app.widget.DriftersWidgetProvider
 import com.drifters.app.worker.ReminderWorker
 import org.json.JSONArray
@@ -32,7 +37,7 @@ import org.json.JSONObject
 import java.io.File
 
 /**
- * Full 20-method Native Android JavaScript Interface (`window.DriftersNative`).
+ * Native Android JavaScript Interface (`window.DriftersNative`).
  * Connects Drifters-UpgradeC.html to Android Foreground GPS, Hardware Sensors,
  * Hands-Free Auto-SMS SOS, Bluetooth Paired Picker, Offline Map Cache, Widget,
  * WorkManager Push Reminders, Native TTS, Brightness/WakeLock, and FileProvider Share.
@@ -44,6 +49,30 @@ class DriftersJsBridge(
 
     @JavascriptInterface
     fun isNativeAndroid(): Boolean = true
+
+    // ---- Self-updating page (see update/PageUpdateCore.kt) ----
+
+    /** The page calls this once it has started properly; a new page is only kept after this. */
+    @JavascriptInterface
+    fun confirmPageHealthy() {
+        activity.onPageHealthy()
+    }
+
+    /** {build, source: bundled|good|trial, bundledBuild, pendingBuild, apkVersionCode, lastCheckMs, lastResult, rejected} */
+    @JavascriptInterface
+    fun getPageInfo(): String = PageUpdater.get(activity).infoJson()
+
+    /** Checks GitHub now; the result arrives as DriftersOnNativeAction('PAGE_UPDATE_STATUS', json). */
+    @JavascriptInterface
+    fun checkForPageUpdate() {
+        activity.checkForPageUpdate(manual = true)
+    }
+
+    /** Restart the screen so a downloaded page takes over (the page only offers this when no ride is running). */
+    @JavascriptInterface
+    fun applyPageUpdateNow() {
+        activity.runOnUiThread { activity.recreate() }
+    }
 
     @JavascriptInterface
     fun getNativeCapabilities(): String {
@@ -67,8 +96,56 @@ class DriftersJsBridge(
             .put("backgroundLocation", hasBgLoc)
             .put("notificationsPermission", hasNotif)
             .put("smsPermission", hasSms)
+            .put("fullScreenAlert", canCoverLockScreen())
             .put("batteryExempt", pm.isIgnoringBatteryOptimizations(activity.packageName))
             .toString()
+    }
+
+    // ---- Ride service without the page (screen off): settings, crash alarm, SOS ----
+
+    /** {crashDetect, contacts:[{name,phone}], vehicle, tts, imperial, overspeed, fatigueMins, breakSec, resumeKmh, accGateM} */
+    @JavascriptInterface
+    fun syncRideSettings(json: String) {
+        RideSettings.save(activity.applicationContext, json)
+    }
+
+    @JavascriptInterface
+    fun isRideServiceRunning(): Boolean = RideEventBus.isRideRunning
+
+    /** Full alarm (sound, countdown, lock screen) that never sends an SMS. */
+    @JavascriptInterface
+    fun testCrashAlarm() {
+        activity.runOnUiThread { CrashAlarm.start(activity, 0.0, test = true) }
+    }
+
+    /** "SENDING" = accepted; the outcome arrives as DriftersOnNativeAction('SOS_RESULT', {status, names}). */
+    @JavascriptInterface
+    fun sendSosToAll(contactsJson: String, message: String): String {
+        val contacts = try { SosContact.listFrom(JSONArray(contactsJson)) } catch (_: Exception) { emptyList() }
+        if (contacts.isEmpty()) return "INVALID_PHONE"
+        if (ContextCompat.checkSelfPermission(activity, Manifest.permission.SEND_SMS) != PackageManager.PERMISSION_GRANTED) return "NEEDS_PERMISSION"
+        activity.runOnUiThread { CrashAlarm.sendFromPage(activity, contacts, message) }
+        return "SENDING"
+    }
+
+    private fun canCoverLockScreen(): Boolean =
+        Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE ||
+            activity.getSystemService(NotificationManager::class.java)?.canUseFullScreenIntent() != false
+
+    @JavascriptInterface
+    fun openFullScreenAlertSettings() {
+        activity.runOnUiThread {
+            val pkg = Uri.parse("package:${activity.packageName}")
+            try {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                    activity.startActivity(Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT, pkg))
+                } else {
+                    activity.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, pkg))
+                }
+            } catch (_: Exception) {
+                try { activity.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, pkg)) } catch (_: Exception) {}
+            }
+        }
     }
 
     @JavascriptInterface
@@ -97,7 +174,8 @@ class DriftersJsBridge(
 
     @JavascriptInterface
     fun updateRideNotification(stateJson: String) {
-        if (!RideEventBus.isRideRunning) return
+        // Only while the page is on screen: in the background its figures are old and the service has newer ones
+        if (!RideEventBus.isRideRunning || !RideEventBus.isWebViewForeground) return
         val i = Intent(activity, DriftersRideService::class.java).apply {
             action = DriftersRideService.ACTION_UPDATE_NOTIF
             putExtra(DriftersRideService.EXTRA_NOTIF_JSON, stateJson)
@@ -239,7 +317,7 @@ class DriftersJsBridge(
 
     @JavascriptInterface
     fun speakNativeTts(text: String) {
-        activity.speakTts(text)
+        activity.runOnUiThread { activity.speakTts(text) }
     }
 
     @JavascriptInterface
